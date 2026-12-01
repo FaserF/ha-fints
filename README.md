@@ -4,11 +4,13 @@
 
 # FinTS Banking (Enhanced) for Home Assistant
 
+<!-- ha-marketplace:exclude-start -->
 [![GitHub Release](https://img.shields.io/github/release/FaserF/ha-fints.svg?style=flat-square)](https://github.com/FaserF/ha-fints/releases)
 [![Downloads (Current release)](https://img.shields.io/github/downloads/FaserF/ha-fints/latest/fints.zip?label=Downloads%20(Current%20release)&style=flat-square)](https://github.com/FaserF/ha-fints/releases)
 [![License](https://img.shields.io/github/license/FaserF/ha-fints.svg?style=flat-square)](LICENSE)
-[![Home Assistant Marketplace](https://img.shields.io/badge/Home_Assistant-Marketplace-41BDF5.svg?style=flat-square&logo=homeassistant&logoColor=white)](https://www.home-assistant.io)
+[![Home Assistant Marketplace (fka HACS)](https://img.shields.io/badge/Home_Assistant-Marketplace-41BDF5.svg?style=flat-square&logo=homeassistant&logoColor=white)](https://www.home-assistant.io)
 [![CI Orchestrator](https://github.com/FaserF/ha-fints/actions/workflows/ci-orchestrator.yml/badge.svg)](https://github.com/FaserF/ha-fints/actions/workflows/ci-orchestrator.yml)
+<!-- ha-marketplace:exclude-end -->
 
 A secure, privacy-focused Home Assistant integration for German and Austrian online banking using the native **FinTS 3.0 / HBCI** standard. Connect directly to your bank without intermediaries or cloud aggregators.
 
@@ -55,11 +57,12 @@ The integration supports all financial institutions offering standard FinTS 3.0 
 
 ---
 
+<!-- ha-marketplace:exclude-start -->
 ## 📦 Installation
 
-### Via HACS (Recommended)
+### Via Home Assistant Marketplace (fka HACS) (Recommended)
 
-1. Open **HACS** in your Home Assistant dashboard.
+1. Open **Home Assistant Marketplace (fka HACS)** in your Home Assistant dashboard.
 2. Select **Integrations** > **Custom Repositories**.
 3. Add `https://github.com/FaserF/ha-fints` with category **Integration**.
 4. Click **Download**, then restart Home Assistant.
@@ -79,6 +82,7 @@ The integration supports all financial institutions offering standard FinTS 3.0 
 3. Restart Home Assistant.
 
 ---
+<!-- ha-marketplace:exclude-end -->
 
 ## ⚙️ Configuration
 

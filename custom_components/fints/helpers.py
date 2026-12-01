@@ -8,7 +8,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.device_registry import ChildDeviceInfo, DeviceInfo
 
 from .const import CONF_BANK_CODE, CONF_LOGIN, CONF_PIN, DOMAIN
 
@@ -119,19 +119,16 @@ def get_account_device_info(
     bank_code: str | None,
     version: str,
     via_device_id: str | None = None,
-) -> DeviceInfo:
-    """Return DeviceInfo for a specific bank account."""
+) -> ChildDeviceInfo | DeviceInfo:
+    """Return DeviceInfo or ChildDeviceInfo for a specific bank account."""
     masked = mask_iban(iban)
-    manufacturer = bic or f"BLZ {bank_code}" if bank_code else "FinTS Banking"
     if via_device_id is not None:
-        return DeviceInfo(
+        return ChildDeviceInfo(
             identifiers={(DOMAIN, f"{entry.entry_id}_{iban}")},
             name=f"Account {masked}",
-            manufacturer=manufacturer,
-            model="Bank Account",
-            sw_version=version,
-            via_device_id=via_device_id,
+            parent_device_id=via_device_id,
         )
+    manufacturer = bic or f"BLZ {bank_code}" if bank_code else "FinTS Banking"
     return DeviceInfo(
         identifiers={(DOMAIN, f"{entry.entry_id}_{iban}")},
         name=f"Account {masked}",
