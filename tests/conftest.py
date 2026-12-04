@@ -351,6 +351,7 @@ entity_module.Entity = MockEntity
 
 dev_reg = sys.modules["homeassistant.helpers.device_registry"]
 dev_reg.DeviceInfo = dict
+dev_reg.ChildDeviceInfo = dict
 
 config_val = sys.modules["homeassistant.helpers.config_validation"]
 config_val.string = str

@@ -74,4 +74,4 @@ def test_device_info(mock_config_entry):
         "fints",
         f"{mock_config_entry.entry_id}_DE89370501980000012345",
     ) in acc_info["identifiers"]
-    assert acc_info["via_device_id"] == "bank_dev_123"
+    assert acc_info["parent_device_id"] == "bank_dev_123"
