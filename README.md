@@ -71,6 +71,7 @@ The integration supports all financial institutions offering standard FinTS 3.0 
 
 1. Download `fints.zip` from the [Latest Release](https://github.com/FaserF/ha-fints/releases).
 2. Extract the archive into your `custom_components/fints` directory:
+
    ```text
    config/
    └── custom_components/
@@ -79,6 +80,7 @@ The integration supports all financial institutions offering standard FinTS 3.0 
            ├── manifest.json
            └── ...
    ```
+
 3. Restart Home Assistant.
 
 ---
@@ -99,6 +101,7 @@ The integration supports all financial institutions offering standard FinTS 3.0 
 ### Options Flow
 
 Select **Configure** on the integration card to adjust:
+
 - **Update Interval**: Polling frequency in seconds (default: `14400` / 4 hours, minimum `1800` / 30 minutes). *Note: Banks enforce strict rate limits to prevent automated credential abuse.*
 - **TAN Medium**: Mobile device name for multi-device push TAN setups.
 
