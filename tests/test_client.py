@@ -216,3 +216,25 @@ async def test_fetch_all_data_with_holdings_and_metadata(
         # profit_loss = 10000 - (50 * 150 = 7500) = 2500
         assert h["profit_loss"] == 2500.0
         assert h["profit_loss_percent"] == 33.33
+
+
+def test_create_raw_client_sets_selected_tan_medium(mock_hass) -> None:
+    """Verify tan_medium is assigned via selected_tan_medium rather than __init__ kwarg."""
+    client = FinTSClient(
+        hass=mock_hass,
+        bank_code="37050198",
+        login="testuser",
+        pin="secret123",
+        server="https://fints.bank.de/fints",
+        tan_medium="Pixel 10 Pro",
+    )
+    mock_raw = MagicMock()
+    with patch(
+        "custom_components.fints.client.FinTS3PinTanClient",
+        return_value=mock_raw,
+    ) as mock_cls:
+        raw = client._create_raw_client()
+        assert raw is mock_raw
+        _, kwargs = mock_cls.call_args
+        assert "tan_medium" not in kwargs
+        assert raw.selected_tan_medium == "Pixel 10 Pro"

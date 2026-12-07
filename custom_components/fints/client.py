@@ -62,9 +62,10 @@ class FinTSClient:
             server=self.server,
             customer_id=self.customer_id,
             product_id=self.product_id,
-            tan_medium=self.tan_medium,
             from_data=self._client_datablob,
         )
+        if self.tan_medium:
+            client.selected_tan_medium = self.tan_medium
         if hasattr(client, "connection") and hasattr(client.connection, "session"):
             orig_post = client.connection.session.post
 
