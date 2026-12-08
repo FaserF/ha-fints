@@ -8,7 +8,8 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .client import FinTSClient
 from .const import (
@@ -26,6 +27,13 @@ from .const import (
     DEFAULT_TRANSACTION_DAYS,
     DOMAIN,
     MIN_SCAN_INTERVAL,
+)
+from .repairs import (
+    async_clear_entry_repairs,
+    async_create_connection_repair,
+    async_create_tan_repair,
+    async_delete_connection_repair,
+    async_delete_tan_repair,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -71,17 +79,40 @@ class FinTSDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ),
         )
         self.last_update: datetime | None = None
+        self._consecutive_failures: int = 0
 
     async def _async_update_data(self) -> dict[str, Any]:
         """Fetch the latest banking data from FinTS."""
-        new_data = await self.client.async_fetch_all_data()
+        bank_code = self.entry.data[CONF_BANK_CODE]
+        login = self.entry.data[CONF_LOGIN]
+        try:
+            new_data = await self.client.async_fetch_all_data()
+        except ConfigEntryAuthFailed:
+            async_clear_entry_repairs(self.hass, self.entry.entry_id)
+            raise
+        except UpdateFailed as err:
+            self._consecutive_failures += 1
+            if self._consecutive_failures >= 3:
+                async_create_connection_repair(
+                    self.hass, self.entry.entry_id, bank_code, str(err)
+                )
+            raise
+
         self.last_update = datetime.now(UTC)
-        if new_data.get("tan_required") and self.data:
-            # Preserve existing accounts and balances during pending 2FA challenge
-            preserved = dict(self.data)
-            preserved["tan_required"] = True
-            preserved["last_update_success"] = False
-            if "auth" in new_data:
-                preserved["auth"] = new_data["auth"]
-            return preserved
+        self._consecutive_failures = 0
+        async_delete_connection_repair(self.hass, self.entry.entry_id)
+
+        if new_data.get("tan_required"):
+            async_create_tan_repair(self.hass, self.entry.entry_id, bank_code, login)
+            if self.data:
+                # Preserve existing accounts and balances during pending 2FA challenge
+                preserved = dict(self.data)
+                preserved["tan_required"] = True
+                preserved["last_update_success"] = False
+                if "auth" in new_data:
+                    preserved["auth"] = new_data["auth"]
+                return preserved
+            return new_data
+
+        async_delete_tan_repair(self.hass, self.entry.entry_id)
         return new_data

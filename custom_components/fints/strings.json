@@ -19,11 +19,24 @@
         "data": {
           "pin": "New PIN / Password"
         }
+      },
+      "reconfigure": {
+        "title": "Reconfigure FinTS Banking",
+        "description": "Update your bank credentials or FinTS server URL. Leave PIN empty to keep the current PIN.",
+        "data": {
+          "bank_code": "Bank Code (BLZ)",
+          "login": "Login / Username",
+          "pin": "PIN / Online Banking Password (optional)",
+          "server": "FinTS Server URL",
+          "customer_id": "Customer ID (Optional)",
+          "product_id": "FinTS Product ID (Optional)"
+        }
       }
     },
     "error": {
       "cannot_connect": "Failed to connect to the FinTS server. Please verify the URL and network connection.",
       "invalid_auth": "Invalid bank credentials or PIN rejected by the bank.",
+      "invalid_server_url": "Invalid FinTS server URL. Please provide a valid http:// or https:// URL.",
       "unknown": "An unexpected error occurred. Please check the logs."
     },
     "abort": {
@@ -86,6 +99,16 @@
       "sync": {
         "name": "Sync Now"
       }
+    }
+  },
+  "issues": {
+    "tan_required": {
+      "title": "TAN / 2FA approval required for FinTS ({bank_code})",
+      "description": "Bank {bank_code} (login {login}) requested Strong Customer Authentication (SCA / TAN). Approve the login in your banking app and trigger a FinTS sync afterwards."
+    },
+    "connection_failed": {
+      "title": "FinTS connection failed repeatedly ({bank_code})",
+      "description": "Multiple consecutive FinTS updates failed for bank {bank_code}: {error}. Check your FinTS server URL, bank maintenance status, or reconfigure the integration."
     }
   },
   "services": {

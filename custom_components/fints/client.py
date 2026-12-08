@@ -245,6 +245,12 @@ class FinTSClient:
                             )
                             depot_value += t_val
                             depot_currency = curr
+                except (
+                    FinTSClientPINError,
+                    FinTSClientTemporaryAuthError,
+                    FinTSSCARequiredError,
+                ):
+                    raise
                 except Exception as err:
                     _LOGGER.warning(
                         "Failed to fetch holdings for depot %s: %s",
@@ -290,6 +296,12 @@ class FinTSClient:
                         balance_date = str(bal_obj.date)
                     if hasattr(bal_obj, "status") and bal_obj.status:
                         balance_status = str(bal_obj.status)
+            except (
+                FinTSClientPINError,
+                FinTSClientTemporaryAuthError,
+                FinTSSCARequiredError,
+            ):
+                raise
             except Exception as err:
                 _LOGGER.warning("Failed to fetch balance for account %s: %s", iban, err)
                 balance_status = f"error: {err}"
@@ -334,6 +346,12 @@ class FinTSClient:
                                 "applicant_name": tx_applicant,
                             }
                         )
+            except (
+                FinTSClientPINError,
+                FinTSClientTemporaryAuthError,
+                FinTSSCARequiredError,
+            ):
+                raise
             except (FinTSUnsupportedOperation, Exception) as err:
                 _LOGGER.debug(
                     "Transactions not available or failed for account %s: %s",
@@ -356,6 +374,12 @@ class FinTSClient:
                                 "description": str(d),
                             }
                         )
+            except (
+                FinTSClientPINError,
+                FinTSClientTemporaryAuthError,
+                FinTSSCARequiredError,
+            ):
+                raise
             except (FinTSUnsupportedOperation, Exception):
                 pass
 

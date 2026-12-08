@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from typing import Any
+from urllib.parse import urlparse
 
 import voluptuous as vol
 from homeassistant import config_entries
@@ -34,8 +35,26 @@ from .const import (
     DOMAIN,
     MIN_SCAN_INTERVAL,
 )
+from .repairs import async_clear_entry_repairs
 
 _LOGGER = logging.getLogger(__name__)
+
+
+class InvalidServerUrl(HomeAssistantError):
+    """Error to indicate the FinTS server URL is invalid."""
+
+
+def _normalize_server_url(raw_url: str) -> str:
+    """Normalize and validate a FinTS server URL."""
+    server = raw_url.strip()
+    if not server:
+        raise InvalidServerUrl("Empty server URL")
+    if "://" not in server:
+        server = f"https://{server}"
+    parsed = urlparse(server)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise InvalidServerUrl(f"Invalid server URL: {server}")
+    return server
 
 
 class FinTSConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -57,7 +76,7 @@ class FinTSConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             bank_code = str(user_input[CONF_BANK_CODE]).strip()
             login = str(user_input[CONF_LOGIN]).strip()
             pin = str(user_input[CONF_PIN]).strip()
-            server = str(user_input[CONF_SERVER]).strip()
+            raw_server = str(user_input[CONF_SERVER]).strip()
             customer_id = user_input.get(CONF_CUSTOMER_ID)
             if customer_id:
                 customer_id = str(customer_id).strip()
@@ -65,52 +84,65 @@ class FinTSConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 user_input.get(CONF_PRODUCT_ID) or DEFAULT_PRODUCT_ID
             ).strip()
 
-            unique_id = f"{bank_code}_{login}"
-            await self.async_set_unique_id(unique_id)
-            self._abort_if_unique_id_configured()
-
-            client = FinTSClient(
-                hass=self.hass,
-                bank_code=bank_code,
-                login=login,
-                pin=pin,
-                server=server,
-                customer_id=customer_id,
-                product_id=product_id,
-            )
-
             try:
-                await client.async_connect_and_test()
-            except ConfigEntryAuthFailed:
-                errors["base"] = "invalid_auth"
-            except (UpdateFailed, HomeAssistantError):
-                errors["base"] = "cannot_connect"
-            except Exception:
-                _LOGGER.exception("Unexpected error validating FinTS credentials")
-                errors["base"] = "unknown"
+                server = _normalize_server_url(raw_server)
+            except InvalidServerUrl:
+                errors[CONF_SERVER] = "invalid_server_url"
             else:
-                return self.async_create_entry(
-                    title=f"FinTS {bank_code} ({login})",
-                    data={
-                        CONF_BANK_CODE: bank_code,
-                        CONF_LOGIN: login,
-                        CONF_PIN: pin,
-                        CONF_SERVER: server,
-                        CONF_CUSTOMER_ID: customer_id,
-                        CONF_PRODUCT_ID: product_id,
-                    },
+                unique_id = f"{bank_code}_{login}"
+                await self.async_set_unique_id(unique_id)
+                self._abort_if_unique_id_configured()
+
+                client = FinTSClient(
+                    hass=self.hass,
+                    bank_code=bank_code,
+                    login=login,
+                    pin=pin,
+                    server=server,
+                    customer_id=customer_id,
+                    product_id=product_id,
                 )
 
+                try:
+                    await client.async_connect_and_test()
+                except ConfigEntryAuthFailed:
+                    errors["base"] = "invalid_auth"
+                except (UpdateFailed, HomeAssistantError):
+                    errors["base"] = "cannot_connect"
+                except Exception:
+                    _LOGGER.exception("Unexpected error validating FinTS credentials")
+                    errors["base"] = "unknown"
+                else:
+                    return self.async_create_entry(
+                        title=f"FinTS {bank_code} ({login})",
+                        data={
+                            CONF_BANK_CODE: bank_code,
+                            CONF_LOGIN: login,
+                            CONF_PIN: pin,
+                            CONF_SERVER: server,
+                            CONF_CUSTOMER_ID: customer_id,
+                            CONF_PRODUCT_ID: product_id,
+                        },
+                    )
+
+        defaults = user_input or {}
         schema = vol.Schema(
             {
-                vol.Required(CONF_BANK_CODE): str,
-                vol.Required(CONF_LOGIN): str,
+                vol.Required(
+                    CONF_BANK_CODE, default=defaults.get(CONF_BANK_CODE, "")
+                ): str,
+                vol.Required(CONF_LOGIN, default=defaults.get(CONF_LOGIN, "")): str,
                 vol.Required(CONF_PIN): TextSelector(
                     TextSelectorConfig(type=TextSelectorType.PASSWORD)
                 ),
-                vol.Required(CONF_SERVER): str,
-                vol.Optional(CONF_CUSTOMER_ID): str,
-                vol.Optional(CONF_PRODUCT_ID, default=DEFAULT_PRODUCT_ID): str,
+                vol.Required(CONF_SERVER, default=defaults.get(CONF_SERVER, "")): str,
+                vol.Optional(
+                    CONF_CUSTOMER_ID, default=defaults.get(CONF_CUSTOMER_ID, "")
+                ): str,
+                vol.Optional(
+                    CONF_PRODUCT_ID,
+                    default=defaults.get(CONF_PRODUCT_ID, DEFAULT_PRODUCT_ID),
+                ): str,
             }
         )
 
@@ -134,9 +166,13 @@ class FinTSConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             import_data.get("username") or import_data.get(CONF_LOGIN) or ""
         ).strip()
         pin = str(import_data.get(CONF_PIN) or "").strip()
-        server = str(
+        raw_server = str(
             import_data.get("url") or import_data.get(CONF_SERVER) or ""
         ).strip()
+        try:
+            server = _normalize_server_url(raw_server) if raw_server else ""
+        except InvalidServerUrl:
+            server = raw_server
         customer_id = import_data.get(CONF_CUSTOMER_ID)
         if customer_id:
             customer_id = str(customer_id).strip()
@@ -216,7 +252,8 @@ class FinTSConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     ) -> config_entries.ConfigFlowResult:
         """Confirm reauthentication with updated PIN."""
         errors: dict[str, str] = {}
-        assert self._reauth_entry is not None
+        if self._reauth_entry is None:
+            return self.async_abort(reason="unknown")
 
         if user_input is not None:
             new_pin = str(user_input[CONF_PIN]).strip()
@@ -243,6 +280,7 @@ class FinTSConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 _LOGGER.exception("Unexpected error during FinTS reauthentication")
                 errors["base"] = "unknown"
             else:
+                async_clear_entry_repairs(self.hass, self._reauth_entry.entry_id)
                 self.hass.config_entries.async_update_entry(
                     self._reauth_entry, data=data
                 )
@@ -267,6 +305,95 @@ class FinTSConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             },
         )
 
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Allow reconfiguring connection details and credentials."""
+        errors: dict[str, str] = {}
+        reconfigure_entry = self._get_reconfigure_entry()
+
+        if user_input is not None:
+            bank_code = str(user_input[CONF_BANK_CODE]).strip()
+            login = str(user_input[CONF_LOGIN]).strip()
+            pin = str(user_input.get(CONF_PIN) or "").strip() or str(
+                reconfigure_entry.data.get(CONF_PIN, "")
+            )
+            raw_server = str(user_input[CONF_SERVER]).strip()
+            customer_id = str(user_input.get(CONF_CUSTOMER_ID) or "").strip()
+            product_id = str(
+                user_input.get(CONF_PRODUCT_ID) or DEFAULT_PRODUCT_ID
+            ).strip()
+
+            try:
+                server = _normalize_server_url(raw_server)
+            except InvalidServerUrl:
+                errors[CONF_SERVER] = "invalid_server_url"
+            else:
+                client = FinTSClient(
+                    hass=self.hass,
+                    bank_code=bank_code,
+                    login=login,
+                    pin=pin,
+                    server=server,
+                    customer_id=customer_id,
+                    product_id=product_id,
+                )
+                try:
+                    await client.async_connect_and_test()
+                except ConfigEntryAuthFailed:
+                    errors["base"] = "invalid_auth"
+                except (UpdateFailed, HomeAssistantError):
+                    errors["base"] = "cannot_connect"
+                except Exception:
+                    _LOGGER.exception("Unexpected error during FinTS reconfiguration")
+                    errors["base"] = "unknown"
+                else:
+                    updated_data = dict(reconfigure_entry.data)
+                    updated_data.update(
+                        {
+                            CONF_BANK_CODE: bank_code,
+                            CONF_LOGIN: login,
+                            CONF_PIN: pin,
+                            CONF_SERVER: server,
+                            CONF_CUSTOMER_ID: customer_id,
+                            CONF_PRODUCT_ID: product_id,
+                        }
+                    )
+                    async_clear_entry_repairs(self.hass, reconfigure_entry.entry_id)
+                    return self.async_update_reload_and_abort(
+                        reconfigure_entry,
+                        unique_id=f"{bank_code}_{login}",
+                        title=f"FinTS {bank_code} ({login})",
+                        data=updated_data,
+                    )
+
+        defaults = user_input or reconfigure_entry.data
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_BANK_CODE, default=defaults.get(CONF_BANK_CODE, "")
+                ): str,
+                vol.Required(CONF_LOGIN, default=defaults.get(CONF_LOGIN, "")): str,
+                vol.Optional(CONF_PIN, default=""): TextSelector(
+                    TextSelectorConfig(type=TextSelectorType.PASSWORD)
+                ),
+                vol.Required(CONF_SERVER, default=defaults.get(CONF_SERVER, "")): str,
+                vol.Optional(
+                    CONF_CUSTOMER_ID, default=defaults.get(CONF_CUSTOMER_ID, "")
+                ): str,
+                vol.Optional(
+                    CONF_PRODUCT_ID,
+                    default=defaults.get(CONF_PRODUCT_ID, DEFAULT_PRODUCT_ID),
+                ): str,
+            }
+        )
+
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=schema,
+            errors=errors,
+        )
+
     @staticmethod
     @callback
     def async_get_options_flow(
@@ -289,7 +416,12 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
     ) -> config_entries.ConfigFlowResult:
         """Manage the FinTS options."""
         if user_input is not None:
-            return self.async_create_entry(title="", data=user_input)
+            cleaned = dict(user_input)
+            cleaned[CONF_PRODUCT_ID] = str(
+                cleaned.get(CONF_PRODUCT_ID) or DEFAULT_PRODUCT_ID
+            ).strip()
+            cleaned[CONF_TAN_MEDIUM] = str(cleaned.get(CONF_TAN_MEDIUM) or "").strip()
+            return self.async_create_entry(title="", data=cleaned)
 
         current_interval = self._config_entry.options.get(
             CONF_SCAN_INTERVAL,

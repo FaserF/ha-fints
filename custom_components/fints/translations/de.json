@@ -19,11 +19,24 @@
         "data": {
           "pin": "Neue PIN / Passwort"
         }
+      },
+      "reconfigure": {
+        "title": "FinTS Online-Banking neu konfigurieren",
+        "description": "Aktualisieren Sie Ihre Bankverbindung oder FinTS-Server-URL. Lassen Sie die PIN leer, um die aktuelle PIN beizubehalten.",
+        "data": {
+          "bank_code": "Bankleitzahl (BLZ)",
+          "login": "Anmeldename / Legitimations-ID",
+          "pin": "PIN / Online-Banking Passwort (optional)",
+          "server": "FinTS-Server-URL (z. B. https://...)",
+          "customer_id": "Kundennummer (optional)",
+          "product_id": "FinTS Produkt-ID (optional)"
+        }
       }
     },
     "error": {
       "cannot_connect": "Verbindung zum FinTS-Server fehlgeschlagen. Bitte prüfen Sie Server-URL und Netzwerk.",
       "invalid_auth": "Ungültige Zugangsdaten oder falsche PIN von der Bank abgewiesen.",
+      "invalid_server_url": "Ungültige FinTS-Server-URL. Bitte geben Sie eine gültige http://- oder https://-URL ein.",
       "unknown": "Unerwarteter Fehler aufgetreten. Bitte prüfen Sie die Systemprotokolle."
     },
     "abort": {
@@ -86,6 +99,16 @@
       "sync": {
         "name": "Jetzt synchronisieren"
       }
+    }
+  },
+  "issues": {
+    "tan_required": {
+      "title": "TAN / 2FA-Freigabe für FinTS erforderlich ({bank_code})",
+      "description": "Die Bank {bank_code} (Login {login}) fordert eine starke Kundenauthentifizierung (SCA / TAN) an. Bestätigen Sie die Anfrage in Ihrer Banking-App und starten Sie anschließend eine FinTS-Synchronisierung."
+    },
+    "connection_failed": {
+      "title": "FinTS-Verbindung wiederholt fehlgeschlagen ({bank_code})",
+      "description": "Mehrere aufeinanderfolgende FinTS-Abrufe für Bank {bank_code} sind fehlgeschlagen: {error}. Prüfen Sie die Server-URL, eventuelle Bank-Wartungsarbeiten oder konfigurieren Sie die Integration neu."
     }
   },
   "services": {
