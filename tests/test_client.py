@@ -238,3 +238,18 @@ def test_create_raw_client_sets_selected_tan_medium(mock_hass) -> None:
         _, kwargs = mock_cls.call_args
         assert "tan_medium" not in kwargs
         assert raw.selected_tan_medium == "Pixel 10 Pro"
+
+
+async def test_fetch_all_data_does_not_use_standing_dialog(
+    fints_client: FinTSClient, mock_fints_client
+) -> None:
+    """Verify _sync_fetch_all_data does not enter a standing dialog (ING 999 TAN crash)."""
+    mock_fints_client.__enter__.side_effect = AssertionError(
+        "Standing dialog should not be used"
+    )
+    with patch.object(
+        fints_client, "_create_raw_client", return_value=mock_fints_client
+    ):
+        data = await fints_client.async_fetch_all_data()
+        assert data["last_update_success"] is True
+        mock_fints_client.__enter__.assert_not_called()

@@ -119,10 +119,9 @@ class FinTSClient:
             raise HomeAssistantError(f"Unexpected FinTS error: {err}") from err
 
     def _sync_fetch_all_data(self) -> dict[str, Any]:
-        """Fetch all accounts, balances, holdings, and transactions synchronously inside a single standing dialog."""
+        """Fetch all accounts, balances, holdings, and transactions synchronously."""
         client = self._create_raw_client()
-        with client:
-            sepa_accounts = client.get_sepa_accounts()
+        sepa_accounts = client.get_sepa_accounts()
 
         # Retrieve comprehensive bank and account info from BPD/UPD
         bank_info: dict[str, Any] = {}
@@ -455,8 +454,9 @@ class FinTSClient:
             _LOGGER.error("FinTS connection error: %s", err)
             raise UpdateFailed(f"FinTS server connection error: {err}") from err
         except FinTSError as err:
-            _LOGGER.error("FinTS library error: %s", err)
-            raise UpdateFailed(f"FinTS library error: {err}") from err
+            detail = f"{err} ({err.__cause__})" if err.__cause__ else str(err)
+            _LOGGER.error("FinTS library error: %s", detail)
+            raise UpdateFailed(f"FinTS library error: {detail}") from err
         except Exception as err:
             _LOGGER.exception("Unexpected error fetching FinTS data: %s", err)
             raise UpdateFailed(f"Unexpected error: {err}") from err
