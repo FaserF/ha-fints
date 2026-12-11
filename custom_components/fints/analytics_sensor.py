@@ -355,7 +355,7 @@ class FinTSGranularPositionSensor(
     """Optional per-position sensor (disabled by default)."""
 
     _attr_device_class = SensorDeviceClass.MONETARY
-    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_state_class = SensorStateClass.TOTAL
     _attr_native_unit_of_measurement = "EUR"
     _attr_entity_registry_enabled_default = False
 
