@@ -18,6 +18,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.typing import ConfigType, DiscoveryInfoType
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .analytics_sensor import build_analytics_sensors
 from .const import (
     ATTR_ACCOUNT,
     ATTR_ACCOUNT_NUMBER,
@@ -130,6 +131,8 @@ async def async_setup_entry(
     )
     for key in holdings_accounts:
         entities.append(FinTSHoldingsAccountSensor(coordinator, entry, key, version))
+
+    entities.extend(build_analytics_sensors(coordinator, entry, version))
 
     async_add_entities(entities)
 

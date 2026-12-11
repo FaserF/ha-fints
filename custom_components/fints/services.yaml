@@ -61,3 +61,136 @@ get_holdings:
       required: false
       selector:
         text: {}
+
+import_transactions:
+  description: Import historical transactions from CSV (ING, Revolut, generic) or JSON into persistent storage.
+  fields:
+    account_id:
+      description: Target account identifier or IBAN.
+      example: "revolut_eur"
+      required: true
+      selector:
+        text: {}
+    source_type:
+      description: Format preset of the import payload.
+      default: "generic_csv"
+      required: false
+      selector:
+        select:
+          options:
+            - ing_csv
+            - revolut_csv
+            - generic_csv
+            - json
+    csv_content:
+      description: Raw CSV or JSON string content to import.
+      required: false
+      selector:
+        text:
+          multiline: true
+    file_path:
+      description: Optional server file path to read CSV/JSON from.
+      example: "/config/revolut.csv"
+      required: false
+      selector:
+        text: {}
+
+upsert_manual_account:
+  description: Create or update a manual external account (e.g., Revolut, cash, private loan).
+  fields:
+    account_id:
+      description: Unique identifier for the manual account.
+      example: "revolut_eur"
+      required: true
+      selector:
+        text: {}
+    name:
+      description: Display name for the account.
+      example: "Revolut"
+      required: true
+      selector:
+        text: {}
+    balance:
+      description: Current account balance.
+      example: 1250.50
+      required: true
+      selector:
+        number:
+          step: 0.01
+          mode: box
+    account_type:
+      description: Account category (cash, depot, or other).
+      default: "cash"
+      required: false
+      selector:
+        select:
+          options:
+            - cash
+            - depot
+            - other
+    currency:
+      description: Three-letter currency code.
+      default: "EUR"
+      required: false
+      selector:
+        text: {}
+    iban:
+      description: Optional IBAN for internal-transfer deduplication.
+      required: false
+      selector:
+        text: {}
+
+set_category_rule:
+  description: Add or update a transaction categorization rule.
+  fields:
+    pattern:
+      description: Substring or regex pattern matched against merchant/purpose.
+      example: "rewe"
+      required: true
+      selector:
+        text: {}
+    category:
+      description: Target category name.
+      example: "Groceries"
+      required: true
+      selector:
+        text: {}
+
+set_budget:
+  description: Set a monthly spending limit for a category.
+  fields:
+    category:
+      description: Category name.
+      example: "Groceries"
+      required: true
+      selector:
+        text: {}
+    monthly_limit:
+      description: Monthly budget limit in EUR.
+      example: 400
+      required: true
+      selector:
+        number:
+          min: 0
+          step: 1
+          mode: box
+
+set_asset_override:
+  description: Override the asset class of a security by ISIN or ticker.
+  fields:
+    identifier:
+      description: ISIN or ticker symbol.
+      example: "IE00B4L5Y983"
+      required: true
+      selector:
+        text: {}
+    asset_class:
+      description: Asset class override.
+      required: true
+      selector:
+        select:
+          options:
+            - etf
+            - stock
+            - crypto
+            - other

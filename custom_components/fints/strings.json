@@ -37,12 +37,25 @@
     "step": {
       "init": {
         "title": "FinTS Banking Options",
-        "description": "Configure polling interval and advanced FinTS parameters.",
+        "description": "Configure polling interval, FinTS parameters, and auto-discovered external integrations ({detected_integrations}).",
         "data": {
           "scan_interval": "Update Interval in seconds (minimum 1800s / 30m)",
           "transaction_days": "Days of transaction history to fetch (default 30)",
           "product_id": "Custom FinTS Product ID",
-          "tan_medium": "Selected TAN Medium / Mobile phone name"
+          "tan_medium": "Selected TAN Medium / Mobile phone name",
+          "included_fints_entries": "FinTS accounts included in Wealth & Portfolio Hub",
+          "discover_traderepublic": "Include auto-discovered Trade Republic integration",
+          "discover_trading212": "Include auto-discovered Trading 212 integration",
+          "inflation_mode": "Inflation rate source",
+          "inflation_rate": "Manual / fallback annual inflation rate (%)",
+          "enable_granular_entities": "Create per-position entities (disabled by default)",
+          "ui_url": "Optional manual Web UI URL (leave empty for NGINX addon auto-discovery)",
+          "mariadb_enabled": "Enable MariaDB persistence sync (core_mariadb)",
+          "mariadb_host": "MariaDB host",
+          "mariadb_port": "MariaDB port",
+          "mariadb_database": "MariaDB database",
+          "mariadb_user": "MariaDB username",
+          "mariadb_password": "MariaDB password"
         }
       }
     }
@@ -138,6 +151,26 @@
           "description": "Optional config entry ID."
         }
       }
+    },
+    "import_transactions": {
+      "name": "Import Transactions",
+      "description": "Import historical transactions from CSV or JSON into persistent storage."
+    },
+    "upsert_manual_account": {
+      "name": "Upsert Manual Account",
+      "description": "Create or update a manual external account (e.g., Revolut, cash, loan)."
+    },
+    "set_category_rule": {
+      "name": "Set Category Rule",
+      "description": "Add or update a transaction categorization rule."
+    },
+    "set_budget": {
+      "name": "Set Monthly Budget",
+      "description": "Set a monthly spending limit for a category."
+    },
+    "set_asset_override": {
+      "name": "Set Asset Class Override",
+      "description": "Override the asset class of a security by ISIN or ticker."
     }
   }
 }

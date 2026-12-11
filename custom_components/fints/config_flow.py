@@ -10,6 +10,10 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.selector import (
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
     TextSelector,
     TextSelectorConfig,
     TextSelectorType,
@@ -21,19 +25,38 @@ from .const import (
     CONF_BANK_CODE,
     CONF_BLZ,
     CONF_CUSTOMER_ID,
+    CONF_DISCOVER_TRADEREPUBLIC,
+    CONF_DISCOVER_TRADING212,
+    CONF_ENABLE_GRANULAR_ENTITIES,
+    CONF_INFLATION_MODE,
+    CONF_INFLATION_RATE,
     CONF_LOGIN,
+    CONF_MARIADB_DATABASE,
+    CONF_MARIADB_ENABLED,
+    CONF_MARIADB_HOST,
+    CONF_MARIADB_PASSWORD,
+    CONF_MARIADB_PORT,
+    CONF_MARIADB_USER,
     CONF_PIN,
     CONF_PRODUCT_ID,
     CONF_SCAN_INTERVAL,
     CONF_SERVER,
     CONF_TAN_MEDIUM,
     CONF_TRANSACTION_DAYS,
+    CONF_UI_URL,
+    DEFAULT_INFLATION_MODE,
+    DEFAULT_INFLATION_RATE,
+    DEFAULT_MARIADB_DATABASE,
+    DEFAULT_MARIADB_HOST,
+    DEFAULT_MARIADB_PORT,
+    DEFAULT_MARIADB_USER,
     DEFAULT_PRODUCT_ID,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_TRANSACTION_DAYS,
     DOMAIN,
     MIN_SCAN_INTERVAL,
 )
+from .hub_coordinator import CONF_INCLUDED_FINTS_ENTRIES
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -311,25 +334,183 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
             ),
         )
 
-        schema = vol.Schema(
-            {
-                vol.Optional(
-                    CONF_SCAN_INTERVAL,
-                    default=max(current_interval, MIN_SCAN_INTERVAL),
-                ): vol.All(vol.Coerce(int), vol.Range(min=MIN_SCAN_INTERVAL)),
-                vol.Optional(
-                    CONF_TRANSACTION_DAYS,
-                    default=max(current_days, 1),
-                ): vol.All(vol.Coerce(int), vol.Range(min=1, max=365)),
-                vol.Optional(
-                    CONF_PRODUCT_ID,
-                    default=current_product_id,
-                ): str,
-                vol.Optional(
-                    CONF_TAN_MEDIUM,
-                    default=current_tan_medium,
-                ): str,
-            }
+        detected_labels: list[str] = []
+        fints_entries = [
+            e
+            for e in self.hass.config_entries.async_entries(DOMAIN)
+            if e.disabled_by is None
+        ]
+        tr_entries = [
+            e
+            for e in self.hass.config_entries.async_entries("traderepublic")
+            if e.disabled_by is None
+        ]
+        t212_entries = [
+            e
+            for e in self.hass.config_entries.async_entries("trading212")
+            if e.disabled_by is None
+        ]
+        if fints_entries:
+            detected_labels.extend(e.title or f"FinTS ({e.entry_id[:6]})" for e in fints_entries)
+        if tr_entries:
+            detected_labels.extend(
+                e.title or "Trade Republic" for e in tr_entries
+            )
+        if t212_entries:
+            detected_labels.extend(
+                e.title or "Trading 212" for e in t212_entries
+            )
+        detected_summary = (
+            ", ".join(detected_labels) if detected_labels else "None detected"
         )
 
-        return self.async_show_form(step_id="init", data_schema=schema)
+        fints_options = [
+            SelectOptionDict(
+                value=e.entry_id,
+                label=str(e.title or f"FinTS ({e.entry_id[:6]})"),
+            )
+            for e in fints_entries
+        ]
+        default_included = self._config_entry.options.get(
+            CONF_INCLUDED_FINTS_ENTRIES,
+            [e.entry_id for e in fints_entries],
+        )
+
+        schema_dict: dict[Any, Any] = {
+            vol.Optional(
+                CONF_SCAN_INTERVAL,
+                default=max(current_interval, MIN_SCAN_INTERVAL),
+            ): vol.All(vol.Coerce(int), vol.Range(min=MIN_SCAN_INTERVAL)),
+            vol.Optional(
+                CONF_TRANSACTION_DAYS,
+                default=max(current_days, 1),
+            ): vol.All(vol.Coerce(int), vol.Range(min=1, max=365)),
+            vol.Optional(
+                CONF_PRODUCT_ID,
+                default=current_product_id,
+            ): str,
+            vol.Optional(
+                CONF_TAN_MEDIUM,
+                default=current_tan_medium,
+            ): str,
+        }
+        if fints_options:
+            schema_dict[
+                vol.Optional(
+                    CONF_INCLUDED_FINTS_ENTRIES,
+                    default=default_included,
+                )
+            ] = SelectSelector(
+                SelectSelectorConfig(
+                    options=fints_options,
+                    multiple=True,
+                    mode=SelectSelectorMode.DROPDOWN,
+                )
+            )
+        if tr_entries:
+            schema_dict[
+                vol.Optional(
+                    CONF_DISCOVER_TRADEREPUBLIC,
+                    default=self._config_entry.options.get(
+                        CONF_DISCOVER_TRADEREPUBLIC, True
+                    ),
+                )
+            ] = bool
+        if t212_entries:
+            schema_dict[
+                vol.Optional(
+                    CONF_DISCOVER_TRADING212,
+                    default=self._config_entry.options.get(
+                        CONF_DISCOVER_TRADING212, True
+                    ),
+                )
+            ] = bool
+
+        schema_dict[
+            vol.Optional(
+                CONF_INFLATION_MODE,
+                default=self._config_entry.options.get(
+                    CONF_INFLATION_MODE, DEFAULT_INFLATION_MODE
+                ),
+            )
+        ] = SelectSelector(
+            SelectSelectorConfig(
+                options=[
+                    SelectOptionDict(value="auto", label="Auto (ECB Germany HICP)"),
+                    SelectOptionDict(value="manual", label="Manual fixed rate"),
+                ],
+                mode=SelectSelectorMode.DROPDOWN,
+            )
+        )
+        schema_dict[
+            vol.Optional(
+                CONF_INFLATION_RATE,
+                default=self._config_entry.options.get(
+                    CONF_INFLATION_RATE, DEFAULT_INFLATION_RATE
+                ),
+            )
+        ] = vol.All(vol.Coerce(float), vol.Range(min=0.0, max=50.0))
+        schema_dict[
+            vol.Optional(
+                CONF_ENABLE_GRANULAR_ENTITIES,
+                default=self._config_entry.options.get(
+                    CONF_ENABLE_GRANULAR_ENTITIES, False
+                ),
+            )
+        ] = bool
+        schema_dict[
+            vol.Optional(
+                CONF_UI_URL,
+                default=self._config_entry.options.get(CONF_UI_URL, ""),
+            )
+        ] = str
+        schema_dict[
+            vol.Optional(
+                CONF_MARIADB_ENABLED,
+                default=self._config_entry.options.get(CONF_MARIADB_ENABLED, False),
+            )
+        ] = bool
+        schema_dict[
+            vol.Optional(
+                CONF_MARIADB_HOST,
+                default=self._config_entry.options.get(
+                    CONF_MARIADB_HOST, DEFAULT_MARIADB_HOST
+                ),
+            )
+        ] = str
+        schema_dict[
+            vol.Optional(
+                CONF_MARIADB_PORT,
+                default=self._config_entry.options.get(
+                    CONF_MARIADB_PORT, DEFAULT_MARIADB_PORT
+                ),
+            )
+        ] = vol.All(vol.Coerce(int), vol.Range(min=1, max=65535))
+        schema_dict[
+            vol.Optional(
+                CONF_MARIADB_DATABASE,
+                default=self._config_entry.options.get(
+                    CONF_MARIADB_DATABASE, DEFAULT_MARIADB_DATABASE
+                ),
+            )
+        ] = str
+        schema_dict[
+            vol.Optional(
+                CONF_MARIADB_USER,
+                default=self._config_entry.options.get(
+                    CONF_MARIADB_USER, DEFAULT_MARIADB_USER
+                ),
+            )
+        ] = str
+        schema_dict[
+            vol.Optional(
+                CONF_MARIADB_PASSWORD,
+                default=self._config_entry.options.get(CONF_MARIADB_PASSWORD, ""),
+            )
+        ] = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(schema_dict),
+            description_placeholders={"detected_integrations": detected_summary},
+        )

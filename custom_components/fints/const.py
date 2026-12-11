@@ -16,12 +16,30 @@ CONF_TAN_MEDIUM = "tan_medium"
 CONF_SCAN_INTERVAL = "scan_interval"
 CONF_TRANSACTION_DAYS = "transaction_days"
 CONF_INCLUDE_HOLDINGS = "include_holdings"
+CONF_DISCOVER_TRADEREPUBLIC = "discover_traderepublic"
+CONF_DISCOVER_TRADING212 = "discover_trading212"
+CONF_INFLATION_MODE = "inflation_mode"
+CONF_INFLATION_RATE = "inflation_rate"
+CONF_ENABLE_GRANULAR_ENTITIES = "enable_granular_entities"
+CONF_MARIADB_ENABLED = "mariadb_enabled"
+CONF_MARIADB_HOST = "mariadb_host"
+CONF_MARIADB_PORT = "mariadb_port"
+CONF_MARIADB_DATABASE = "mariadb_database"
+CONF_MARIADB_USER = "mariadb_user"
+CONF_MARIADB_PASSWORD = "mariadb_password"
+CONF_UI_URL = "ui_url"
 
 # Defaults
 DEFAULT_PRODUCT_ID = "9FA6681DEC0E304684CCAC800"
 DEFAULT_SCAN_INTERVAL = 14400  # 4 hours default
 MIN_SCAN_INTERVAL = 1800  # 30 minutes minimum
 DEFAULT_TRANSACTION_DAYS = 30  # 30 days of transactions
+DEFAULT_INFLATION_MODE = "auto"
+DEFAULT_INFLATION_RATE = 2.2
+DEFAULT_MARIADB_HOST = "core-mariadb"
+DEFAULT_MARIADB_PORT = 3306
+DEFAULT_MARIADB_DATABASE = "fints_wealth"
+DEFAULT_MARIADB_USER = "fints"
 
 # Entity attributes
 ATTR_ACCOUNT = "account"
@@ -69,3 +87,8 @@ ATTR_STATUS = "status"
 SERVICE_SYNC = "sync"
 SERVICE_GET_TRANSACTIONS = "get_transactions"
 SERVICE_GET_HOLDINGS = "get_holdings"
+SERVICE_IMPORT_TRANSACTIONS = "import_transactions"
+SERVICE_UPSERT_MANUAL_ACCOUNT = "upsert_manual_account"
+SERVICE_SET_CATEGORY_RULE = "set_category_rule"
+SERVICE_SET_BUDGET = "set_budget"
+SERVICE_SET_ASSET_OVERRIDE = "set_asset_override"

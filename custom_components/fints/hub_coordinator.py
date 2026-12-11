@@ -1,0 +1,260 @@
+"""Central Wealth & Portfolio Hub coordinator aggregating all FinTS & external brokers."""
+
+from __future__ import annotations
+
+import logging
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+
+from .analytics import compute_cashflow_analytics
+from .const import (
+    CONF_DISCOVER_TRADEREPUBLIC,
+    CONF_DISCOVER_TRADING212,
+    CONF_INFLATION_MODE,
+    CONF_INFLATION_RATE,
+    CONF_MARIADB_DATABASE,
+    CONF_MARIADB_ENABLED,
+    CONF_MARIADB_HOST,
+    CONF_MARIADB_PASSWORD,
+    CONF_MARIADB_PORT,
+    CONF_MARIADB_USER,
+    CONF_UI_URL,
+    DEFAULT_INFLATION_MODE,
+    DEFAULT_INFLATION_RATE,
+    DEFAULT_MARIADB_DATABASE,
+    DEFAULT_MARIADB_HOST,
+    DEFAULT_MARIADB_PORT,
+    DEFAULT_MARIADB_USER,
+    DOMAIN,
+)
+from .discovery import async_discover_nginx_wealth_ui, discover_external_brokers
+from .history_store import FinTSHistoryStore
+from .mariadb_sync import async_sync_mariadb
+from .portfolio import compute_portfolio_analytics
+
+_LOGGER = logging.getLogger(__name__)
+
+ECB_DE_HICP_URL = (
+    "https://data-api.ecb.europa.eu/service/data/ICP/"
+    "M.DE.N.000000.4.ANR?lastNObservations=1&format=jsondata"
+)
+INFLATION_CACHE_TTL = timedelta(days=7)
+
+HUB_COORDINATOR_KEY = "_hub_coordinator"
+HUB_ENTITIES_ADDED_KEY = "_hub_entities_added"
+CONF_INCLUDED_FINTS_ENTRIES = "included_fints_entries"
+
+
+class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
+    """Central coordinator aggregating all FinTS banks, external brokers, and manual accounts."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        """Initialize the central portfolio hub coordinator."""
+        super().__init__(
+            hass,
+            _LOGGER,
+            name=f"{DOMAIN}_portfolio_hub",
+        )
+        self.history_store = FinTSHistoryStore(hass, "portfolio_hub")
+        self.ui_url: str | None = None
+
+    def _get_bank_coordinators(self) -> list[tuple[str, Any]]:
+        """Return all active per-bank FinTSDataUpdateCoordinator instances."""
+        domain_data = self.hass.data.get(DOMAIN, {})
+        return [
+            (entry_id, coord)
+            for entry_id, coord in domain_data.items()
+            if not entry_id.startswith("_") and hasattr(coord, "client")
+        ]
+
+    def _get_hub_options(self) -> dict[str, Any]:
+        """Read hub aggregation options from the first configured FinTS entry."""
+        for _, coord in self._get_bank_coordinators():
+            if hasattr(coord, "entry") and coord.entry.options:
+                return dict(coord.entry.options)
+        for entry in self.hass.config_entries.async_entries(DOMAIN):
+            if entry.options:
+                return dict(entry.options)
+        return {}
+
+    async def _async_get_inflation_rate(
+        self, options: dict[str, Any]
+    ) -> tuple[float, str]:
+        """Resolve annual inflation rate from ECB API (auto, 7d cache) or manual config."""
+        mode = str(options.get(CONF_INFLATION_MODE, DEFAULT_INFLATION_MODE))
+        manual_rate = float(options.get(CONF_INFLATION_RATE, DEFAULT_INFLATION_RATE))
+        if mode == "manual":
+            return manual_rate, "manual"
+
+        cache = self.history_store.data.get("inflation_cache")
+        now = datetime.now(UTC)
+        if isinstance(cache, dict) and "rate" in cache and "fetched_at" in cache:
+            try:
+                fetched_at = datetime.fromisoformat(str(cache["fetched_at"]))
+                if now - fetched_at < INFLATION_CACHE_TTL:
+                    return float(cache["rate"]), str(cache.get("source") or "ECB (cached)")
+            except (TypeError, ValueError) as err:
+                _LOGGER.debug("Invalid inflation cache timestamp: %s", err)
+
+        try:
+            session = async_get_clientsession(self.hass)
+            async with session.get(ECB_DE_HICP_URL, timeout=10) as resp:
+                if resp.status == 200:
+                    payload = await resp.json()
+                    series = payload["dataSets"][0]["series"]
+                    first_series = next(iter(series.values()))
+                    obs = first_series["observations"]
+                    latest_key = sorted(obs.keys(), key=int)[-1]
+                    rate = round(float(obs[latest_key][0]), 2)
+                    self.history_store.data["inflation_cache"] = {
+                        "rate": rate,
+                        "fetched_at": now.isoformat(),
+                        "source": "ECB (DE HICP)",
+                    }
+                    return rate, "ECB (DE HICP)"
+        except Exception as err:
+            _LOGGER.debug("Failed to fetch ECB inflation rate, using fallback: %s", err)
+
+        if isinstance(cache, dict) and "rate" in cache:
+            return float(cache["rate"]), "ECB (stale cache)"
+        return manual_rate, "fallback"
+
+    async def async_recompute(self) -> dict[str, Any]:
+        """Aggregate all FinTS entries, external brokers, and stored history."""
+        await self.history_store.async_load()
+        options = self._get_hub_options()
+
+        bank_coords = self._get_bank_coordinators()
+        included_ids: list[str] | None = options.get(CONF_INCLUDED_FINTS_ENTRIES)
+
+        merged_accounts: dict[str, dict[str, Any]] = {}
+        merged_holdings: dict[str, dict[str, Any]] = {}
+        own_ibans: set[str] = set()
+        own_names: set[str] = set()
+
+        for entry_id, coord in bank_coords:
+            if included_ids is not None and entry_id not in included_ids:
+                continue
+            if not coord.data:
+                continue
+            bank_name = str(coord.data.get("bank_name") or coord.entry.title or "FinTS")
+            for acc_key, acc in coord.data.get("accounts", {}).items():
+                iban = str(acc.get("iban") or acc_key or "").replace(" ", "").upper()
+                if iban:
+                    own_ibans.add(iban)
+                owner = str(acc.get("owner_name") or "").strip()
+                if owner:
+                    own_names.add(owner)
+                merged_key = f"{entry_id}_{acc_key}"
+                merged_accounts[merged_key] = {**acc, "bank_name": bank_name}
+                txs = acc.get("transactions") or []
+                if txs:
+                    self.history_store.upsert_transactions(
+                        iban or acc_key, txs, source="fints"
+                    )
+            for dep_key, dep in coord.data.get("holdings_accounts", {}).items():
+                merged_holdings[f"{entry_id}_{dep_key}"] = {
+                    **dep,
+                    "bank_name": bank_name,
+                }
+
+        for manual_acc in self.history_store.data.get("manual_accounts", {}).values():
+            m_iban = str(manual_acc.get("iban") or "").replace(" ", "").upper()
+            if m_iban:
+                own_ibans.add(m_iban)
+
+        external_data = discover_external_brokers(
+            self.hass,
+            include_traderepublic=bool(options.get(CONF_DISCOVER_TRADEREPUBLIC, True)),
+            include_trading212=bool(options.get(CONF_DISCOVER_TRADING212, True)),
+        )
+
+        inflation_rate, inflation_source = await self._async_get_inflation_rate(options)
+        portfolio = compute_portfolio_analytics(
+            fints_accounts=merged_accounts,
+            fints_holdings_accounts=merged_holdings,
+            external_data=external_data,
+            manual_accounts=self.history_store.data.get("manual_accounts", {}),
+            asset_overrides=self.history_store.data.get("asset_overrides", {}),
+            inflation_rate=inflation_rate,
+        )
+
+        all_txs = self.history_store.get_all_transactions()
+        analytics = compute_cashflow_analytics(
+            all_txs,
+            own_ibans=own_ibans,
+            own_names=own_names,
+            custom_rules=self.history_store.data.get("category_rules", []),
+            budgets=self.history_store.data.get("budgets", {}),
+        )
+
+        self.history_store.record_daily_snapshot(
+            {
+                "net_worth": portfolio["total_net_worth"],
+                "total_cash": portfolio["total_cash"],
+                "total_depot": portfolio["total_depot"],
+                "etfs_total": portfolio["etfs_total"],
+                "stocks_total": portfolio["stocks_total"],
+                "crypto_total": portfolio["crypto_total"],
+            }
+        )
+        await self.history_store.async_save()
+
+        manual_ui_url = str(options.get(CONF_UI_URL) or "").strip()
+        if manual_ui_url:
+            if manual_ui_url.startswith("/"):
+                from homeassistant.helpers.network import NoURLAvailableError, get_url
+
+                try:
+                    self.ui_url = f"{get_url(self.hass, prefer_external=True).rstrip('/')}{manual_ui_url}"
+                except NoURLAvailableError:
+                    self.ui_url = f"homeassistant://navigate{manual_ui_url}"
+            else:
+                self.ui_url = manual_ui_url
+        else:
+            self.ui_url = await async_discover_nginx_wealth_ui(self.hass)
+
+        if self.ui_url:
+            dev_reg = dr.async_get(self.hass)
+            devices = dev_reg.async_get_devices(identifiers={(DOMAIN, "portfolio_hub")})
+            for device in devices:
+                if device.configuration_url != self.ui_url:
+                    try:
+                        dev_reg.async_update_device(device.id, configuration_url=self.ui_url)
+                    except Exception as err:
+                        _LOGGER.debug("Could not update device configuration_url: %s", err)
+
+        if options.get(CONF_MARIADB_ENABLED, False):
+            await async_sync_mariadb(
+                self.hass,
+                host=str(options.get(CONF_MARIADB_HOST, DEFAULT_MARIADB_HOST)),
+                port=int(options.get(CONF_MARIADB_PORT, DEFAULT_MARIADB_PORT)),
+                database=str(options.get(CONF_MARIADB_DATABASE, DEFAULT_MARIADB_DATABASE)),
+                user=str(options.get(CONF_MARIADB_USER, DEFAULT_MARIADB_USER)),
+                password=str(options.get(CONF_MARIADB_PASSWORD, "")),
+                portfolio=portfolio,
+                transactions=all_txs,
+                own_ibans=own_ibans,
+                own_names=own_names,
+                manual_accounts=self.history_store.data.get("manual_accounts", {}),
+                category_rules=self.history_store.data.get("category_rules", []),
+                budgets=self.history_store.data.get("budgets", {}),
+            )
+
+        payload = {
+            "portfolio": portfolio,
+            "analytics": analytics,
+            "manual_accounts": dict(
+                self.history_store.data.get("manual_accounts", {})
+            ),
+            "snapshots_30d": self.history_store.get_recent_snapshots(30),
+            "inflation_source": inflation_source,
+            "ui_url": self.ui_url,
+        }
+        self.async_set_updated_data(payload)
+        return payload

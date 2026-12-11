@@ -37,12 +37,25 @@
     "step": {
       "init": {
         "title": "FinTS-Banking Optionen",
-        "description": "Aktualisierungsintervall und erweiterte FinTS-Parameter konfigurieren.",
+        "description": "Aktualisierungsintervall, FinTS-Parameter und erkannte Integrationen konfigurieren ({detected_integrations}).",
         "data": {
           "scan_interval": "Abfrageintervall in Sekunden (mindestens 1800s / 30 Min.)",
           "transaction_days": "Tage der abzurufenden Umsatzhistorie (Standard 30)",
           "product_id": "Benutzerdefinierte FinTS-Produkt-ID",
-          "tan_medium": "Gewähltes TAN-Medium / Mobiltelefonbezeichnung"
+          "tan_medium": "Gewähltes TAN-Medium / Mobiltelefonbezeichnung",
+          "included_fints_entries": "FinTS-Konten im Wealth & Portfolio Hub einbeziehen",
+          "discover_traderepublic": "Automatisch erkannte Trade Republic Integration einbeziehen",
+          "discover_trading212": "Automatisch erkannte Trading 212 Integration einbeziehen",
+          "inflation_mode": "Quelle der Inflationsrate",
+          "inflation_rate": "Manuelle / Fallback-Inflationsrate (% p.a.)",
+          "enable_granular_entities": "Einzel-Positions-Entitäten erstellen (standardmäßig deaktiviert)",
+          "ui_url": "Optionale manuelle Web-UI-URL (leer lassen für NGINX-Addon-Erkennung)",
+          "mariadb_enabled": "MariaDB-Persistenz aktivieren (core_mariadb)",
+          "mariadb_host": "MariaDB Host",
+          "mariadb_port": "MariaDB Port",
+          "mariadb_database": "MariaDB Datenbank",
+          "mariadb_user": "MariaDB Benutzername",
+          "mariadb_password": "MariaDB Passwort"
         }
       }
     }

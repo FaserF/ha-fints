@@ -84,4 +84,8 @@ class FinTSDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if "auth" in new_data:
                 preserved["auth"] = new_data["auth"]
             return preserved
+
+        hub_coord = self.hass.data.get(DOMAIN, {}).get("_hub_coordinator")
+        if hub_coord is not None:
+            self.hass.async_create_task(hub_coord.async_recompute())
         return new_data

@@ -1,0 +1,371 @@
+"""Auto-discovery adapter for external broker and finance integrations."""
+
+from __future__ import annotations
+
+import logging
+import os
+from typing import Any
+
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.network import NoURLAvailableError, get_url
+
+_LOGGER = logging.getLogger(__name__)
+
+
+def _get_field(obj: Any, *names: str, default: Any = None) -> Any:
+    """Read a field from either a dict or an attribute-based object."""
+    for name in names:
+        if isinstance(obj, dict) and name in obj:
+            val = obj[name]
+            if val is not None:
+                return val
+        elif hasattr(obj, name):
+            val = getattr(obj, name)
+            if val is not None:
+                return val
+    return default
+
+
+def _to_float(val: Any, default: float = 0.0) -> float:
+    """Safely convert a value to float."""
+    if val is None:
+        return default
+    try:
+        return float(val)
+    except (TypeError, ValueError):
+        return default
+
+
+def _extract_coordinator(hass: HomeAssistant, domain: str, entry: Any) -> Any:
+    """Locate coordinator instance from entry.runtime_data or hass.data."""
+    runtime = getattr(entry, "runtime_data", None)
+    if runtime is not None:
+        return _get_field(runtime, "coordinator", default=runtime)
+    domain_data = hass.data.get(domain)
+    if isinstance(domain_data, dict):
+        item = domain_data.get(entry.entry_id)
+        if item is not None:
+            return _get_field(item, "coordinator", default=item)
+    return None
+
+
+def _normalize_position(
+    raw: Any,
+    broker: str,
+    fallback_id: str = "",
+) -> dict[str, Any]:
+    """Normalize a broker position/holding into a unified dict."""
+    isin = str(_get_field(raw, "isin", "instrument_isin", default="") or "").strip()
+    ticker = str(
+        _get_field(raw, "ticker", "symbol", "short_name", default=fallback_id) or ""
+    ).strip()
+    name = str(
+        _get_field(raw, "name", "instrument_name", "title", default=ticker or isin)
+        or "Unknown"
+    ).strip()
+    quantity = _to_float(
+        _get_field(raw, "quantity", "pieces", "shares", "size", default=0.0)
+    )
+    current_price = _to_float(
+        _get_field(raw, "current_price", "currentPrice", "price", default=0.0)
+    )
+    market_value = _to_float(
+        _get_field(
+            raw,
+            "market_value",
+            "value",
+            "total_value",
+            "current_value",
+            default=quantity * current_price,
+        )
+    )
+    avg_buy = _to_float(
+        _get_field(
+            raw,
+            "average_price",
+            "averagePrice",
+            "acquisition_price",
+            "buy_price",
+            "avg_cost",
+            default=0.0,
+        )
+    )
+    invested = _to_float(
+        _get_field(
+            raw,
+            "invested",
+            "cost_basis",
+            "invested_amount",
+            default=quantity * avg_buy if avg_buy > 0 else market_value,
+        )
+    )
+    pnl_eur = _to_float(
+        _get_field(
+            raw,
+            "profit_loss",
+            "unrealized_pnl",
+            "ppl",
+            "pnl",
+            default=market_value - invested,
+        )
+    )
+    pnl_pct = _to_float(
+        _get_field(
+            raw,
+            "profit_loss_percent",
+            "pnl_percent",
+            "result_percent",
+            default=(pnl_eur / invested * 100.0) if invested > 0 else 0.0,
+        )
+    )
+    daily_pnl_eur = _to_float(_get_field(raw, "daily_pnl", "daily_change", default=0.0))
+    daily_pnl_pct = _to_float(
+        _get_field(raw, "daily_pnl_percent", "daily_change_percent", default=0.0)
+    )
+    instrument_type = str(
+        _get_field(raw, "instrument_type", "type", "asset_type", default="") or ""
+    ).lower()
+
+    return {
+        "id": isin or ticker or name,
+        "isin": isin,
+        "ticker": ticker,
+        "name": name,
+        "broker": broker,
+        "quantity": round(quantity, 6),
+        "current_price": round(current_price, 4),
+        "market_value": round(market_value, 2),
+        "invested": round(invested, 2),
+        "profit_loss": round(pnl_eur, 2),
+        "profit_loss_percent": round(pnl_pct, 2),
+        "daily_pnl": round(daily_pnl_eur, 2),
+        "daily_pnl_percent": round(daily_pnl_pct, 2),
+        "instrument_type": instrument_type,
+        "currency": str(_get_field(raw, "currency", default="EUR") or "EUR"),
+    }
+
+
+def _collect_traderepublic(hass: HomeAssistant) -> dict[str, Any]:
+    """Collect normalized data from active Trade Republic config entries."""
+    result: dict[str, Any] = {
+        "discovered": False,
+        "cash": 0.0,
+        "depot_value": 0.0,
+        "invested": 0.0,
+        "positions": [],
+        "exemption_limit": 0.0,
+        "exemption_used": 0.0,
+        "accounts": [],
+    }
+    entries = hass.config_entries.async_entries("traderepublic")
+    if not entries:
+        return result
+
+    for entry in entries:
+        if entry.disabled_by is not None:
+            continue
+        coord = _extract_coordinator(hass, "traderepublic", entry)
+        data = getattr(coord, "data", None) if coord is not None else None
+        if data is None:
+            continue
+        result["discovered"] = True
+        cash = _to_float(_get_field(data, "available_cash", "cash", default=0.0))
+        net_val = _to_float(_get_field(data, "net_value", "total_value", default=0.0))
+        invested = _to_float(_get_field(data, "invested_capital", "invested", default=0.0))
+        ex_limit = _to_float(_get_field(data, "exemption_total", default=0.0))
+        ex_used = _to_float(_get_field(data, "exemption_used", default=0.0))
+
+        raw_holdings = _get_field(data, "holdings", "positions", default=[])
+        if isinstance(raw_holdings, dict):
+            iterable = list(raw_holdings.values())
+        elif isinstance(raw_holdings, list):
+            iterable = raw_holdings
+        else:
+            iterable = []
+
+        positions = [
+            _normalize_position(pos, "Trade Republic")
+            for pos in iterable
+        ]
+        depot_val = (
+            sum(p["market_value"] for p in positions)
+            if positions
+            else max(0.0, net_val - cash)
+        )
+
+        result["cash"] += cash
+        result["depot_value"] += depot_val
+        result["invested"] += invested
+        result["exemption_limit"] += ex_limit
+        result["exemption_used"] += ex_used
+        result["positions"].extend(positions)
+        result["accounts"].append(
+            {
+                "id": f"tr_cash_{entry.entry_id}",
+                "name": f"{entry.title or 'Trade Republic'} Cash",
+                "broker": "Trade Republic",
+                "type": "cash",
+                "balance": round(cash, 2),
+                "currency": "EUR",
+            }
+        )
+    return result
+
+
+def _collect_trading212(hass: HomeAssistant) -> dict[str, Any]:
+    """Collect normalized data from active Trading 212 config entries."""
+    result: dict[str, Any] = {
+        "discovered": False,
+        "cash": 0.0,
+        "depot_value": 0.0,
+        "invested": 0.0,
+        "positions": [],
+        "accounts": [],
+    }
+    entries = hass.config_entries.async_entries("trading212")
+    if not entries:
+        return result
+
+    for entry in entries:
+        if entry.disabled_by is not None:
+            continue
+        coord = _extract_coordinator(hass, "trading212", entry)
+        data = getattr(coord, "data", None) if coord is not None else None
+        if data is None:
+            continue
+        result["discovered"] = True
+        cash_free = _to_float(_get_field(data, "cash_available", "free_cash", default=0.0))
+        cash_pies = _to_float(_get_field(data, "cash_in_pies", default=0.0))
+        cash = cash_free + cash_pies
+        invested = _to_float(_get_field(data, "invested", default=0.0))
+        total_val = _to_float(_get_field(data, "total_value", default=0.0))
+
+        raw_positions = _get_field(data, "positions", default={})
+        if isinstance(raw_positions, dict):
+            items = list(raw_positions.items())
+        elif isinstance(raw_positions, list):
+            items = [("", p) for p in raw_positions]
+        else:
+            items = []
+
+        positions = [
+            _normalize_position(pos, "Trading 212", fallback_id=str(slug))
+            for slug, pos in items
+        ]
+        depot_val = (
+            sum(p["market_value"] for p in positions)
+            if positions
+            else max(0.0, total_val - cash)
+        )
+
+        result["cash"] += cash
+        result["depot_value"] += depot_val
+        result["invested"] += invested
+        result["positions"].extend(positions)
+        result["accounts"].append(
+            {
+                "id": f"t212_cash_{entry.entry_id}",
+                "name": f"{entry.title or 'Trading 212'} Cash",
+                "broker": "Trading 212",
+                "type": "cash",
+                "balance": round(cash, 2),
+                "currency": "EUR",
+            }
+        )
+    return result
+
+
+def discover_external_brokers(
+    hass: HomeAssistant,
+    *,
+    include_traderepublic: bool = True,
+    include_trading212: bool = True,
+) -> dict[str, Any]:
+    """Discover and aggregate external broker integrations configured in HA."""
+    brokers: dict[str, Any] = {}
+    all_positions: list[dict[str, Any]] = []
+    all_accounts: list[dict[str, Any]] = []
+    total_cash = 0.0
+    total_depot = 0.0
+    exemption_limit = 0.0
+    exemption_used = 0.0
+
+    if include_traderepublic:
+        tr = _collect_traderepublic(hass)
+        if tr["discovered"]:
+            brokers["trade_republic"] = {
+                "cash": round(tr["cash"], 2),
+                "depot_value": round(tr["depot_value"], 2),
+                "positions_count": len(tr["positions"]),
+            }
+            total_cash += tr["cash"]
+            total_depot += tr["depot_value"]
+            exemption_limit += tr["exemption_limit"]
+            exemption_used += tr["exemption_used"]
+            all_positions.extend(tr["positions"])
+            all_accounts.extend(tr["accounts"])
+
+    if include_trading212:
+        t212 = _collect_trading212(hass)
+        if t212["discovered"]:
+            brokers["trading_212"] = {
+                "cash": round(t212["cash"], 2),
+                "depot_value": round(t212["depot_value"], 2),
+                "positions_count": len(t212["positions"]),
+            }
+            total_cash += t212["cash"]
+            total_depot += t212["depot_value"]
+            all_positions.extend(t212["positions"])
+            all_accounts.extend(t212["accounts"])
+
+    return {
+        "brokers": brokers,
+        "positions": all_positions,
+        "accounts": all_accounts,
+        "total_cash": round(total_cash, 2),
+        "total_depot": round(total_depot, 2),
+        "exemption_limit": round(exemption_limit, 2),
+        "exemption_used": round(exemption_used, 2),
+    }
+
+
+async def async_discover_nginx_wealth_ui(hass: HomeAssistant) -> str | None:
+    """Auto-discover an NGINX addon with wealth_ui enabled via Supervisor API."""
+    token = os.environ.get("SUPERVISOR_TOKEN")
+    if not token:
+        return None
+    headers = {"Authorization": f"Bearer {token}"}
+    try:
+        session = async_get_clientsession(hass)
+        async with session.get(
+            "http://supervisor/addons", headers=headers, timeout=5
+        ) as resp:
+            if resp.status != 200:
+                return None
+            addons_data = (await resp.json()).get("data", {}).get("addons", [])
+
+        for addon in addons_data:
+            slug = str(addon.get("slug") or "")
+            if "nginx" not in slug.lower() or addon.get("state") != "started":
+                continue
+            async with session.get(
+                f"http://supervisor/addons/{slug}/info", headers=headers, timeout=5
+            ) as info_resp:
+                if info_resp.status != 200:
+                    continue
+                info = (await info_resp.json()).get("data", {})
+            wealth_cfg = info.get("options", {}).get("wealth_ui")
+            if isinstance(wealth_cfg, dict) and wealth_cfg.get("enabled"):
+                ingress_entry = str(info.get("ingress_entry") or "").rstrip("/")
+                base_path = "/" + str(wealth_cfg.get("base_path") or "wealth").strip("/")
+                if ingress_entry:
+                    rel_url = f"{ingress_entry}{base_path}/"
+                    try:
+                        base_url = get_url(hass, prefer_external=True).rstrip("/")
+                        return f"{base_url}{rel_url}"
+                    except NoURLAvailableError:
+                        return f"homeassistant://navigate{rel_url}"
+    except Exception as err:
+        _LOGGER.debug("NGINX Wealth UI auto-discovery skipped: %s", err)
+    return None

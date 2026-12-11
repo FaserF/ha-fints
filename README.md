@@ -34,6 +34,9 @@ A secure, privacy-focused Home Assistant integration for German and Austrian onl
 - **Connectivity & TAN Status**: Binary sensors indicate gateway health and alert when PSD2 Two-Factor (SCA / TAN) challenges arise.
 - **On-Demand Synchronization**: Button entity and `fints.sync` service to refresh data outside scheduled intervals.
 - **Privacy Masking**: IBANs are masked (`DE89 **** **** **** **12 34`) and credentials (PIN, login) are scrubbed from diagnostics and logs.
+- **Multi-Broker Auto-Discovery**: Automatically discovers active `traderepublic` and `trading212` integrations in Home Assistant and merges cash, depots, positions, and exemption orders.
+- **Persistent History & CSV Backfill**: Stores deduplicated transactions and daily net-worth snapshots in `.storage/`, with CSV/JSON import (`ing_csv`, `revolut_csv`, `generic_csv`, `json`) and manual external accounts (e.g., Revolut, cash, loans).
+- **Cashflow & Portfolio Analytics**: Computes monthly income, expenses, balance, savings rate, internal-transfer deduplication, recurring subscription detection, monthly budgets, asset-class breakdowns (ETFs, Stocks, Crypto), and Top/Flop movers.
 - **Asynchronous Architecture**: Fully non-blocking execution using Home Assistant's executor pool to safeguard the event loop.
 
 ---
@@ -97,6 +100,14 @@ The integration supports all financial institutions offering standard FinTS 3.0 
 Select **Configure** on the integration card to adjust:
 - **Update Interval**: Polling frequency in seconds (default: `14400` / 4 hours, minimum `1800` / 30 minutes). *Note: Banks enforce strict rate limits to prevent automated credential abuse.*
 - **TAN Medium**: Mobile device name for multi-device push TAN setups.
+- **Auto-Discover Brokers**: Toggle automatic aggregation from `traderepublic` and `trading212`, and select which FinTS bank entries feed the central **Wealth & Portfolio Hub** device.
+- **Inflation Rate**: Defaults to `auto` (fetched weekly from the official ECB Germany HICP API with local caching), or `manual` with a custom annual rate (%).
+- **MariaDB Persistence**: Optional automatic sync to the Home Assistant `core_mariadb` addon (`fints_wealth` database) for long-term snapshots, transactions, positions, budgets, and rules.
+- **Web UI & NGINX Auto-Discovery**: Automatically detects FaserF's NGINX Home Assistant Addon when `wealth_ui.enabled` is true and links the native HA **Visit** button on the **Wealth & Portfolio Hub** device to HA Ingress. Standalone Nginx is supported via a one-line installer:
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/FaserF/ha-fints/main/scripts/install_ui.sh | bash -s -- --install --db-host 127.0.0.1 --db-user fints --db-pass "SECRET" --ha-url "http://127.0.0.1:8123" --ha-token "YOUR_HA_TOKEN"
+  ```
+- **Granular Entities**: Optional per-position sensors (disabled by default).
 
 ---
 
@@ -114,6 +125,16 @@ Select **Configure** on the integration card to adjust:
 | `sensor.holdings_<depot>` | Depot `<depot>` | Investment portfolio value & positions | `<name> total`, `<name> pieces`, `<name> price`, `isin`, `profit_loss`, `holdings` |
 | `sensor.balance_<masked_iban>` | Balance `<masked_iban>` | Account balance | `iban`, `bic`, `account_number`, `status`, `transaction_count` |
 | `sensor.last_transaction_<masked_iban>` | Last Transaction `<masked_iban>` | Value of last booking | `iban`, `date`, `purpose`, `applicant_name` |
+| `sensor.<bank>_aggregated_net_worth` | Aggregated Net Worth | Combined net worth across FinTS, discovered brokers & manual accounts | `by_broker`, `external_brokers`, `etfs_total`, `stocks_total`, `crypto_total`, `daily_history_30d` |
+| `sensor.<bank>_aggregated_cash_total` | Total Cash & Savings | Combined liquid cash across all accounts | `external_brokers`, `manual_accounts` |
+| `sensor.<bank>_aggregated_depot_value` | Aggregated Depot Value | Combined securities value across all depots | `by_broker`, `total_invested`, `unrealized_pnl`, `unrealized_pnl_percent` |
+| `sensor.<bank>_etfs_total` / `stocks_total` / `crypto_total` | ETFs / Stocks / Crypto Total | Asset-class breakdown across all depots | `positions` |
+| `sensor.<bank>_income_30d` / `expenses_30d` / `net_cashflow_30d` | Cashflow (30d) | Rolling 30-day cashflow (internal transfers & trades excluded) | `window`, `by_category`, `excluded_internal_transfers`, `recent_transactions` |
+| `sensor.<bank>_savings_rate_30d` | Savings Rate (30d) | Rolling 30-day savings rate `%` | — |
+| `sensor.<bank>_top_stock` / `flop_stock` | Top / Flop Stock | Best and worst performing stock (`Name (+X.XX%)`) | `name`, `isin`, `broker`, `market_value`, `top_5` / `flop_5` |
+
+> [!NOTE]
+> Niche analytics sensors (`inflation_adjusted_net_worth`, `budget_total_remaining`, `subscriptions_monthly_cost`, `aggregated_transaction_count`, and per-position entities) are **disabled by default** in the Home Assistant entity registry and can be enabled per entity in the UI.
 
 ### Binary Sensors
 
@@ -166,6 +187,18 @@ data:
   account: "1234567890" # Depot account number or IBAN
 response_variable: portfolio
 ```
+
+### `fints.import_transactions`
+
+Imports historical transactions from CSV (`ing_csv`, `revolut_csv`, `generic_csv`) or `json` into persistent `.storage/` with automatic deduplication.
+
+### `fints.upsert_manual_account`
+
+Creates or updates a manual external account (e.g., Revolut, cash, private loan) so it is included in aggregated net worth and internal-transfer deduplication.
+
+### `fints.set_category_rule`, `fints.set_budget`, `fints.set_asset_override`
+
+Configure custom transaction categorization rules, monthly category budgets, and security asset-class overrides (`etf`, `stock`, `crypto`, `other`).
 
 ---
 
