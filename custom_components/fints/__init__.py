@@ -84,6 +84,31 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hub_coord: FinTSPortfolioHubCoordinator = domain_data[HUB_COORDINATOR_KEY]
 
     if entry.data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_HUB:
+        # Migrate any existing portfolio_hub device/entities from bank entries to the standalone Hub entry
+        ent_reg = er.async_get(hass)
+        dev_reg = dr.async_get(hass)
+        for ent in list(ent_reg.entities.values()):
+            if (
+                ent.platform == DOMAIN
+                and (
+                    ent.unique_id.startswith("portfolio_hub_")
+                    or ent.unique_id.startswith(f"{DOMAIN}_hub_")
+                )
+                and ent.config_entry_id != entry.entry_id
+            ):
+                ent_reg.async_update_entity(
+                    ent.entity_id, config_entry_id=entry.entry_id
+                )
+        for device in dev_reg.async_get_devices(
+            identifiers={(DOMAIN, "portfolio_hub")}
+        ):
+            for other_entry_id in list(device.config_entries):
+                if other_entry_id != entry.entry_id:
+                    dev_reg.async_update_device(
+                        device.id,
+                        add_config_entry_id=entry.entry_id,
+                        remove_config_entry_id=other_entry_id,
+                    )
         await hub_coord.async_recompute()
         await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
         entry.async_on_unload(entry.add_update_listener(async_update_listener))
