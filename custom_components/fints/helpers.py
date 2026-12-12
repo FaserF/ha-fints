@@ -131,10 +131,10 @@ def get_bank_device_id(
     dev_reg = dr.async_get(hass)
     device = dev_reg.async_get_or_create(
         config_entry_id=entry.entry_id,
-        identifiers=bank_info.get("identifiers", set()),
-        name=bank_info.get("name"),
-        manufacturer=bank_info.get("manufacturer"),
-        model=bank_info.get("model"),
+        identifiers=bank_info["identifiers"],
+        name=bank_info["name"],
+        manufacturer=bank_info["manufacturer"],
+        model=bank_info["model"],
     )
     return device.id
 

@@ -53,11 +53,11 @@ def _async_cleanup_legacy_entities_and_devices(
 ) -> None:
     """Remove consolidated legacy entities and clear sw_version on bank/account devices."""
     ent_reg = er.async_get(hass)
-    legacy_specs = (
+    legacy_specs = [
         ("binary_sensor", f"{entry.entry_id}_tan_required"),
         ("sensor", f"{entry.entry_id}_bank_name"),
         ("sensor", f"{entry.entry_id}_active_tan"),
-    )
+    ]
     if entry.data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_ENABLE_BANKING:
         legacy_specs.extend(
             [
