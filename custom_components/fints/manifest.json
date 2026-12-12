@@ -13,7 +13,7 @@
   "requirements": [
     "fints==5.0.1",
     "mt-940==5.1.3",
-    "pymysql>=1.1.0"
+    "pymysql==1.2.4"
   ],
   "version": "1.0.0"
 }
