@@ -102,13 +102,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         for device in dev_reg.async_get_devices(
             identifiers={(DOMAIN, "portfolio_hub")}
         ):
-            for other_entry_id in list(device.config_entries):
-                if other_entry_id != entry.entry_id:
-                    dev_reg.async_update_device(
-                        device.id,
-                        add_config_entry_id=entry.entry_id,
-                        remove_config_entry_id=other_entry_id,
-                    )
+            if device.config_entry_id != entry.entry_id:
+                dev_reg.async_update_device(
+                    device.id, new_config_entry_id=entry.entry_id
+                )
         await hub_coord.async_recompute()
         await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
         entry.async_on_unload(entry.add_update_listener(async_update_listener))
