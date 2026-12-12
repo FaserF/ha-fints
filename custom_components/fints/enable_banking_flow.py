@@ -80,7 +80,7 @@ else:
     _FlowBase = object
 
 
-class EnableBankingFlowMixin(_FlowBase):
+class EnableBankingFlowMixin(_FlowBase):  # type: ignore[valid-type, misc]
     """Mixin providing Enable Banking PSD2 OAuth steps for FinTSConfigFlow."""
 
     hass: Any

@@ -60,3 +60,6 @@ norecursedirs = [
 ]
 asyncio_mode = "auto"
 addopts = "-p no:homeassistant"
+
+[tool.setuptools.packages.find]
+include = ["custom_components*"]
