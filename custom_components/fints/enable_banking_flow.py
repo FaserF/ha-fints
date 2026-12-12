@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import re
 import secrets
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, urlparse
 
 import voluptuous as vol
@@ -74,7 +74,13 @@ def _validate_pem_private_key(pem_text: str) -> bool:
         return False
 
 
-class EnableBankingFlowMixin:
+if TYPE_CHECKING:
+    _FlowBase = config_entries.ConfigFlow
+else:
+    _FlowBase = object
+
+
+class EnableBankingFlowMixin(_FlowBase):
     """Mixin providing Enable Banking PSD2 OAuth steps for FinTSConfigFlow."""
 
     hass: Any
