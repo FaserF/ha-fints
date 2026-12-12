@@ -26,13 +26,13 @@
       },
       "eb_credentials": {
         "title": "PSD2 / Enable Banking Setup",
-        "description": "1. Sign up at [Enable Banking Control Panel](https://enablebanking.com/cp/applications), create an API application with Redirect URL `https://enablebanking.com/`, and download the `APP_ID.pem` key file.\n2. Upload the `.pem` file below — the Application ID is auto-detected from the filename (and existing keys are reused for additional banks).\n\nStep-by-step guide: [SurfHost/ha-enablebanking Setup](https://github.com/SurfHost/ha-enablebanking#setup).",
+        "description": "1. Sign up at [Enable Banking Control Panel](https://enablebanking.com/cp/applications), create an API application with Redirect URL `enablebanking.com`, and download the `APP_ID.pem` key file.\n2. Upload the `.pem` file below — the Application ID is auto-detected from the filename (and existing keys are reused for additional banks).\n\nStep-by-step guide: [SurfHost/ha-enablebanking Setup](https://github.com/SurfHost/ha-enablebanking#setup).",
         "data": {
           "eb_key_file": "Upload Enable Banking Private Key (.pem)",
           "eb_app_id": "Application ID (auto-filled from filename / existing entry)",
           "eb_private_key": "Or paste RSA Private Key (PEM) manually",
           "eb_country": "Country Code (e.g. DE, AT, NL, BE, FR, GB, ES)",
-          "eb_redirect_url": "Redirect URL (default: https://enablebanking.com/)"
+          "eb_redirect_url": "Redirect URL (leave default unless customized)"
         }
       },
       "eb_select_bank": {
@@ -45,7 +45,7 @@
       },
       "eb_authorize": {
         "title": "Authorize Bank Access ({aspsp})",
-        "description": "1. Click **[Open {aspsp} Authorization]({auth_url})** and approve access.\n2. Copy the full `https://enablebanking.com/?code=...` URL (or `code` value) and paste it below.\n*(Leave empty and submit to generate a fresh link if expired.)*",
+        "description": "1. Click **[Open {aspsp} Authorization]({auth_url})** and approve access.\n2. Copy the full redirect callback URL (containing `?code=...`) or the `code` value and paste it below.\n*(Leave empty and submit to generate a fresh link if expired.)*",
         "data": {
           "auth_code": "Authorization Code or Full Callback URL"
         }

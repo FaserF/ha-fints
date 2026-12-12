@@ -26,13 +26,13 @@
       },
       "eb_credentials": {
         "title": "PSD2 / Enable Banking Einrichtung",
-        "description": "1. Im [Enable Banking Control Panel](https://enablebanking.com/cp/applications) eine API-App mit Redirect-URL `https://enablebanking.com/` anlegen und die `APP_ID.pem`-Datei herunterladen.\n2. `.pem`-Datei unten hochladen — die Application-ID wird automatisch aus dem Dateinamen erkannt.\n\nAnleitung: [SurfHost/ha-enablebanking Setup](https://github.com/SurfHost/ha-enablebanking#setup).",
+        "description": "1. Im [Enable Banking Control Panel](https://enablebanking.com/cp/applications) eine API-App mit Redirect-URL `enablebanking.com` anlegen und die `APP_ID.pem`-Datei herunterladen.\n2. `.pem`-Datei unten hochladen — die Application-ID wird automatisch aus dem Dateinamen erkannt.\n\nAnleitung: [SurfHost/ha-enablebanking Setup](https://github.com/SurfHost/ha-enablebanking#setup).",
         "data": {
           "eb_key_file": "Enable Banking Private Key (.pem) hochladen",
           "eb_app_id": "Application ID (automatisch aus Dateiname / bestehendem Eintrag)",
           "eb_private_key": "Oder RSA Private Key (PEM) manuell einfügen",
           "eb_country": "Ländercode (z. B. DE, AT, NL, BE, FR, GB, ES)",
-          "eb_redirect_url": "Redirect-URL (Standard: https://enablebanking.com/)"
+          "eb_redirect_url": "Redirect-URL (Standard beibehalten sofern nicht angepasst)"
         }
       },
       "eb_select_bank": {
@@ -45,7 +45,7 @@
       },
       "eb_authorize": {
         "title": "Bankzugriff autorisieren ({aspsp})",
-        "description": "1. Auf **[Zugriff für {aspsp} freigeben]({auth_url})** klicken und bestätigen.\n2. Die vollständige `https://enablebanking.com/?code=...`-URL (oder den `code`) kopieren und unten einfügen.\n*(Leer absenden, um bei Ablauf einen neuen Link zu erzeugen.)*",
+        "description": "1. Auf **[Zugriff für {aspsp} freigeben]({auth_url})** klicken und bestätigen.\n2. Die vollständige Weiterleitungs-URL (mit `?code=...`) oder den `code`-Wert kopieren und unten einfügen.\n*(Leer absenden, um bei Ablauf einen neuen Link zu erzeugen.)*",
         "data": {
           "auth_code": "Autorisierungscode oder vollständige Callback-URL"
         }
