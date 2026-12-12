@@ -83,11 +83,7 @@ def main() -> None:
         print(f"Successfully connected! Found {len(accounts)} SEPA account(s):")
         for idx, acc in enumerate(accounts, 1):
             raw_iban = str(getattr(acc, "iban", "") or "")
-            masked_iban = (
-                "****" + raw_iban[-4:]
-                if len(raw_iban) >= 4
-                else "****"
-            )
+            masked_iban = "****" + raw_iban[-4:] if len(raw_iban) >= 4 else "****"
             print(f"  [{idx}] Account: {masked_iban}")
 
             try:

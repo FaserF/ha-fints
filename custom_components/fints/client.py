@@ -298,7 +298,9 @@ class FinTSClient:
                     if hasattr(bal_obj, "status") and bal_obj.status:
                         balance_status = str(bal_obj.status)
             except Exception as err:
-                _LOGGER.warning("Failed to fetch balance for account %s: %s", mask_iban(iban), err)
+                _LOGGER.warning(
+                    "Failed to fetch balance for account %s: %s", mask_iban(iban), err
+                )
                 balance_status = f"error: {err}"
 
             # 2. Fetch recent transactions (including credit card fallback) when enabled
@@ -520,7 +522,9 @@ class FinTSClient:
                 self._sync_get_transactions, iban, start_date, end_date
             )
         except Exception as err:
-            _LOGGER.error("Failed to fetch transactions for %s: %s", mask_iban(iban), err)
+            _LOGGER.error(
+                "Failed to fetch transactions for %s: %s", mask_iban(iban), err
+            )
             raise HomeAssistantError(f"Failed to fetch transactions: {err}") from err
 
     def _sync_get_holdings(self, account_identifier: str) -> list[dict[str, Any]]:

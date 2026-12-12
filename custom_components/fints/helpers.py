@@ -84,7 +84,9 @@ def mask_sensitive_data(data: Any) -> Any:
             key_lower = key_str.lower()
             out_key = (
                 mask_iban(key_str)
-                if len(key_str) >= 15 and key_str[:2].isalpha() and key_str[2:].isalnum()
+                if len(key_str) >= 15
+                and key_str[:2].isalpha()
+                and key_str[2:].isalnum()
                 else key
             )
             if key_lower in sensitive_keys:
