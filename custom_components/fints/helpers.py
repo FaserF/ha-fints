@@ -114,12 +114,26 @@ def get_bank_device_info(entry: ConfigEntry, version: str = "") -> DeviceInfo:
             manufacturer="Enable Banking (PSD2)",
             model="Open Banking Gateway",
         )
-    bank_code = entry.data.get(CONF_BANK_CODE, "Unknown")
+    bank_code = str(entry.data.get(CONF_BANK_CODE, "Unknown"))
+    login = str(entry.data.get("login") or "").strip()
+    bank_name = str(entry.data.get("bank_name") or "").strip()
+    if not bank_name and bank_code != "Unknown":
+        from .fints_banks import FINTS_BANK_PRESETS
+
+        for preset in FINTS_BANK_PRESETS:
+            if preset.bank_code == bank_code:
+                # Strip trailing "(BLZ)" from preset label for a clean device name
+                bank_name = preset.label.split(" (", 1)[0].strip()
+                break
+    if bank_name:
+        display_name = f"{bank_name} ({login})" if login else bank_name
+    else:
+        display_name = f"FinTS Bank ({bank_code})"
     return DeviceInfo(
         identifiers={(DOMAIN, entry.entry_id)},
-        name=f"FinTS Bank ({bank_code})",
-        manufacturer="FinTS / HBCI",
-        model="Banking Gateway",
+        name=display_name,
+        manufacturer=bank_name or "FinTS / HBCI",
+        model="FinTS Banking Gateway",
     )
 
 
