@@ -111,7 +111,10 @@ class EnableBankingFlowMixin(_FlowBase):
 
             if uploaded_id:
                 with process_uploaded_file(self.hass, str(uploaded_id)) as fpath:
-                    priv_key = fpath.read_text(encoding="utf-8").strip()
+                    raw_pem = await self.hass.async_add_executor_job(
+                        fpath.read_text, "utf-8"
+                    )
+                    priv_key = str(raw_pem).strip()
                     if not app_id:
                         app_id = _extract_app_id_from_filename(fpath.name)
             elif not priv_key and existing is not None:
@@ -137,9 +140,17 @@ class EnableBankingFlowMixin(_FlowBase):
                 )
                 try:
                     aspsps = await probe.async_get_aspsps(country)
-                except ConfigEntryAuthFailed:
+                except ConfigEntryAuthFailed as err:
+                    _LOGGER.warning(
+                        "Enable Banking auth failed for country %s: %s", country, err
+                    )
                     errors["base"] = "invalid_auth"
-                except UpdateFailed:
+                except UpdateFailed as err:
+                    _LOGGER.warning(
+                        "Enable Banking ASPSP discovery failed for country %s: %s",
+                        country,
+                        err,
+                    )
                     errors["base"] = "cannot_connect"
                 except Exception:
                     _LOGGER.exception("Enable Banking ASPSP discovery failed")
@@ -280,21 +291,73 @@ class EnableBankingFlowMixin(_FlowBase):
                 state=secrets.token_urlsafe(16),
                 psu_type=self._eb_data.get("eb_psu_type", "personal"),
             )
-        except ConfigEntryAuthFailed:
+        except ConfigEntryAuthFailed as err:
+            _LOGGER.warning(
+                "Enable Banking /auth rejected for %s (%s): %s",
+                self._eb_data.get(CONF_EB_ASPSP_NAME),
+                self._eb_data.get(CONF_EB_COUNTRY),
+                err,
+            )
             errors["base"] = "invalid_auth"
-            return self.async_show_form(
-                step_id="eb_select_bank",
-                data_schema=vol.Schema({vol.Required(CONF_EB_ASPSP_NAME): str}),
-                errors=errors,
+            return await self.async_step_eb_select_bank_form(errors)
+        except UpdateFailed as err:
+            _LOGGER.warning(
+                "Enable Banking /auth failed for %s (%s): %s",
+                self._eb_data.get(CONF_EB_ASPSP_NAME),
+                self._eb_data.get(CONF_EB_COUNTRY),
+                err,
             )
-        except UpdateFailed:
             errors["base"] = "cannot_connect"
-            return self.async_show_form(
-                step_id="eb_select_bank",
-                data_schema=vol.Schema({vol.Required(CONF_EB_ASPSP_NAME): str}),
-                errors=errors,
-            )
+            return await self.async_step_eb_select_bank_form(errors)
         return await self.async_step_eb_authorize()
+
+    async def async_step_eb_select_bank_form(
+        self, errors: dict[str, str]
+    ) -> config_entries.ConfigFlowResult:
+        """Render the sorted PSD2 bank selector form with error feedback."""
+        from .fints_banks import PSD2_ASPSP_NAMES
+
+        by_name: dict[str, str] = {
+            str(a["name"]): (
+                f"{a['name']} ({a['bic']})" if a.get("bic") else str(a["name"])
+            )
+            for a in self._eb_aspsps
+            if a.get("name")
+        }
+        for preset_name in PSD2_ASPSP_NAMES.values():
+            if preset_name and preset_name not in by_name:
+                by_name[preset_name] = preset_name
+        options = [
+            SelectOptionDict(value=k, label=by_name[k])
+            for k in sorted(by_name, key=lambda s: s.lower())
+        ]
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_EB_ASPSP_NAME): SelectSelector(
+                    SelectSelectorConfig(
+                        options=options,
+                        mode=SelectSelectorMode.DROPDOWN,
+                        custom_value=True,
+                    )
+                ),
+                vol.Optional("eb_psu_type", default="personal"): SelectSelector(
+                    SelectSelectorConfig(
+                        options=[
+                            SelectOptionDict(
+                                value="personal", label="Personal Account"
+                            ),
+                            SelectOptionDict(
+                                value="business", label="Business Account"
+                            ),
+                        ],
+                        mode=SelectSelectorMode.DROPDOWN,
+                    )
+                ),
+            }
+        )
+        return self.async_show_form(
+            step_id="eb_select_bank", data_schema=schema, errors=errors
+        )
 
     async def async_step_eb_authorize(
         self, user_input: dict[str, Any] | None = None
