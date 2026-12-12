@@ -227,7 +227,9 @@ class EnableBankingFlowMixin(_FlowBase):
             {
                 vol.Required(CONF_EB_ASPSP_NAME): SelectSelector(
                     SelectSelectorConfig(
-                        options=options, mode=SelectSelectorMode.DROPDOWN
+                        options=options,
+                        mode=SelectSelectorMode.DROPDOWN,
+                        custom_value=True,
                     )
                 ),
                 vol.Optional("eb_psu_type", default="personal"): SelectSelector(
