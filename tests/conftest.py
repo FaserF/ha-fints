@@ -1,5 +1,6 @@
 """Pytest configuration and mocks for the FinTS Banking integration tests."""
 
+import importlib.machinery
 import sys
 import types
 from dataclasses import dataclass
@@ -50,7 +51,9 @@ def mock_submodule(name: str) -> None:
             mock = MagicMock()
             mock.__name__ = full_name
             mock.__path__ = []
-            mock.__spec__ = None
+            mock.__spec__ = importlib.machinery.ModuleSpec(
+                full_name, None, is_package=True
+            )
             sys.modules[full_name] = mock
             if i > 1:
                 parent_name = ".".join(parts[: i - 1])
@@ -263,11 +266,15 @@ mock_submodule("homeassistant.helpers.entity")
 mock_submodule("homeassistant.helpers.entity_platform")
 mock_submodule("homeassistant.helpers.config_validation")
 mock_submodule("homeassistant.helpers.device_registry")
+mock_submodule("homeassistant.helpers.entity_registry")
+mock_submodule("homeassistant.helpers.issue_registry")
+mock_submodule("homeassistant.helpers.storage")
 mock_submodule("homeassistant.helpers.selector")
 mock_submodule("homeassistant.helpers.typing")
 mock_submodule("homeassistant.components.sensor")
 mock_submodule("homeassistant.components.binary_sensor")
 mock_submodule("homeassistant.components.button")
+mock_submodule("homeassistant.components.repairs")
 
 ha_typing = sys.modules["homeassistant.helpers.typing"]
 ha_typing.ConfigType = dict[str, Any]
