@@ -191,5 +191,15 @@
         }
       }
     }
+  },
+  "issues": {
+    "auth_renewal_required": {
+      "title": "Bank-Anmeldung muss erneuert werden ({bank})",
+      "description": "Die Bankverbindung für {bank} erfordert eine erneute Anmeldung (TAN-Freigabe, geänderte PIN oder abgelaufene/widerrufene PSD2-Einwilligung). Öffne Einstellungen → Geräte & Dienste → FinTS & Open Banking (PSD2) und klicke auf Neu konfigurieren."
+    },
+    "psd2_consent_expiring": {
+      "title": "PSD2-Bankfreigabe läuft bald ab ({bank})",
+      "description": "Die Open-Banking-/PSD2-Einwilligung für {bank} läuft in {days} Tag(en) ab. Bitte öffne Einstellungen → Geräte & Dienste → FinTS & Open Banking (PSD2) und klicke auf Neu konfigurieren, um die Freigabe rechtzeitig zu verlängern."
+    }
   }
 }

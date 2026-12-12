@@ -10,6 +10,7 @@ from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
@@ -162,14 +163,53 @@ class FinTSDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.data = dict(cached["data"])
         return False
 
+    def _create_auth_repair_issue(self) -> None:
+        """Create an HA Repair issue when bank authentication/consent needs renewal."""
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            f"auth_renewal_required_{self.entry.entry_id}",
+            is_fixable=False,
+            is_persistent=True,
+            severity=ir.IssueSeverity.ERROR,
+            translation_key="auth_renewal_required",
+            translation_placeholders={
+                "bank": str(self.entry.title or "Bank"),
+            },
+        )
+
+    def _clear_auth_repair_issue(self) -> None:
+        """Remove auth renewal repair issue once connection succeeds."""
+        ir.async_delete_issue(
+            self.hass, DOMAIN, f"auth_renewal_required_{self.entry.entry_id}"
+        )
+
     def _update_psd2_expiry_notification(self, data: dict[str, Any]) -> None:
-        """Warn 14 days before 180-day PSD2 consent expiry."""
+        """Create HA Repair (<8 days) and notification (<=14 days) before PSD2 consent expiry."""
         if self.connection_type != CONNECTION_TYPE_ENABLE_BANKING:
             return
         notif_id = f"{DOMAIN}_psd2_expiry_{self.entry.entry_id}"
+        repair_id = f"psd2_consent_expiring_{self.entry.entry_id}"
         days_rem = data.get("psd2_days_remaining")
+        bank = str(data.get("bank_name") or self.entry.title)
+        if isinstance(days_rem, int) and days_rem < 8:
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                repair_id,
+                is_fixable=False,
+                is_persistent=True,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key="psd2_consent_expiring",
+                translation_placeholders={
+                    "bank": bank,
+                    "days": str(max(days_rem, 0)),
+                },
+            )
+        else:
+            ir.async_delete_issue(self.hass, DOMAIN, repair_id)
+
         if isinstance(days_rem, int) and days_rem <= 14:
-            bank = data.get("bank_name") or self.entry.title
             persistent_notification.async_create(
                 self.hass,
                 (
@@ -189,6 +229,7 @@ class FinTSDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             new_data = await self.client.async_fetch_all_data()
         except ConfigEntryAuthFailed:
+            self._create_auth_repair_issue()
             raise
         except UpdateFailed as err:
             if (
@@ -214,6 +255,8 @@ class FinTSDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         now = datetime.now(UTC)
         self.last_update = now
+        if new_data.get("tan_required"):
+            self._create_auth_repair_issue()
         if new_data.get("tan_required") and self.data:
             # Preserve existing accounts and balances during pending 2FA challenge
             preserved = dict(self.data)
@@ -222,6 +265,9 @@ class FinTSDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if "auth" in new_data:
                 preserved["auth"] = new_data["auth"]
             return preserved
+
+        if not new_data.get("tan_required"):
+            self._clear_auth_repair_issue()
 
         if self._psd2_store is not None:
             new_data["stale"] = False

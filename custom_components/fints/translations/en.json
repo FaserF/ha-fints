@@ -211,5 +211,15 @@
       "name": "Set Asset Class Override",
       "description": "Override the asset class of a security by ISIN or ticker."
     }
+  },
+  "issues": {
+    "auth_renewal_required": {
+      "title": "Bank authentication renewal required ({bank})",
+      "description": "The bank connection for {bank} requires renewed authentication (TAN challenge, PIN update, or expired/revoked PSD2 consent). Open Settings → Devices & Services → FinTS & Open Banking (PSD2) and click Reconfigure to renew."
+    },
+    "psd2_consent_expiring": {
+      "title": "PSD2 bank consent expiring soon ({bank})",
+      "description": "The Open Banking / PSD2 consent for {bank} expires in {days} day(s). Please open Settings → Devices & Services → FinTS & Open Banking (PSD2) and click Reconfigure to renew authorization before access is interrupted."
+    }
   }
 }
