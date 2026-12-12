@@ -18,6 +18,9 @@ test = [
     "pytest-asyncio",
     "pytest-homeassistant-custom-component",
     "pytest-socket",
+    "aiohttp",
+    "cryptography",
+    "PyJWT",
 ]
 
 [tool.ruff]

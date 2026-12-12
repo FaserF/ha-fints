@@ -74,13 +74,7 @@ def _validate_pem_private_key(pem_text: str) -> bool:
         return False
 
 
-if TYPE_CHECKING:
-    _FlowBase = config_entries.ConfigFlow
-else:
-    _FlowBase = object
-
-
-class EnableBankingFlowMixin(_FlowBase):
+class EnableBankingFlowMixin(config_entries.ConfigFlow if TYPE_CHECKING else object):
     """Mixin providing Enable Banking PSD2 OAuth steps for FinTSConfigFlow."""
 
     hass: Any
