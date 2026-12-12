@@ -285,8 +285,25 @@ class EnableBankingClient:
         total_balance = 0.0
         primary_currency = "EUR"
 
-        for acc in sess.get("accounts") or []:
-            uid = str(acc.get("uid") or acc.get("account_id") or "")
+        # Some ASPSPs return accounts as bare UID strings + full dicts in accounts_data
+        raw_accounts = sess.get("accounts_data") or sess.get("accounts") or []
+        accounts_by_uid: dict[str, dict[str, Any]] = {}
+        for item in sess.get("accounts_data") or []:
+            if isinstance(item, dict) and item.get("uid"):
+                accounts_by_uid[str(item["uid"])] = item
+
+        for raw_acc in raw_accounts:
+            if isinstance(raw_acc, str):
+                uid = raw_acc.strip()
+                acc: dict[str, Any] = accounts_by_uid.get(uid, {})
+            elif isinstance(raw_acc, dict):
+                acc = raw_acc
+                raw_id = acc.get("account_id")
+                uid = str(
+                    acc.get("uid") or (raw_id if isinstance(raw_id, str) else "") or ""
+                )
+            else:
+                continue
             if not uid:
                 continue
             acc_id_obj = (
@@ -299,13 +316,26 @@ class EnableBankingClient:
                 or ""
             )
             product_name = str(acc.get("product") or acc.get("name") or "")
-            if not product_name:
+            if not product_name or not iban:
                 try:
                     det = await self._request("GET", f"/accounts/{uid}/details")
                     if isinstance(det, dict):
-                        product_name = str(det.get("product") or det.get("name") or "")
-                except Exception:
-                    pass
+                        product_name = product_name or str(
+                            det.get("product") or det.get("name") or ""
+                        )
+                        if not iban:
+                            det_id = det.get("account_id")
+                            if isinstance(det_id, dict):
+                                iban = str(
+                                    det_id.get("iban")
+                                    or (det_id.get("other") or {}).get("identification")
+                                    or ""
+                                )
+                            iban = iban or str(det.get("iban") or "")
+                except Exception as det_err:
+                    _LOGGER.debug(
+                        "Enable Banking details fetch skipped for account: %s", det_err
+                    )
             product_name = product_name or self.aspsp_name
             currency = str(acc.get("currency") or "EUR")
 
