@@ -152,11 +152,12 @@ class EnableBankingClient:
         except Exception as err:
             raise UpdateFailed(f"Enable Banking connection failed: {err}") from err
 
-    async def async_get_aspsps(self, country: str = "DE") -> list[dict[str, Any]]:
-        """Return available banks (ASPSPs) for a country."""
-        data = await self._request(
-            "GET", "/aspsps", params={"country": country.upper()}
-        )
+    async def async_get_aspsps(
+        self, country: str | None = "DE"
+    ) -> list[dict[str, Any]]:
+        """Return available banks (ASPSPs) for a country, or all countries when None/empty."""
+        params = {"country": country.upper()} if country else None
+        data = await self._request("GET", "/aspsps", params=params)
         aspsps = data.get("aspsps", []) if isinstance(data, dict) else []
         return [a for a in aspsps if isinstance(a, dict) and a.get("name")]
 

@@ -176,38 +176,54 @@ class EnableBankingFlowMixin(_FlowBase):
                         )
                         match_country = country
                         if match is None:
-                            # Pan-European banks (e.g. Revolut Bank UAB in LT) may live under another country code
-                            for probe_country in (
-                                "LT",
-                                "DE",
-                                "IE",
-                                "NL",
-                                "BE",
-                                "AT",
-                                "GB",
-                            ):
-                                if probe_country == country:
-                                    continue
-                                try:
-                                    alt_aspsps = await probe.async_get_aspsps(
-                                        probe_country
-                                    )
-                                except (ConfigEntryAuthFailed, UpdateFailed):
-                                    continue
-                                alt_match = next(
-                                    (
-                                        a
-                                        for a in alt_aspsps
-                                        if preset_bank.lower()
-                                        in str(a.get("name", "")).lower()
-                                    ),
-                                    None,
+                            # Universal fallback: query all European ASPSPs in one call
+                            all_aspsps: list[dict[str, Any]] = []
+                            try:
+                                all_aspsps = await probe.async_get_aspsps(None)
+                            except (ConfigEntryAuthFailed, UpdateFailed) as err:
+                                _LOGGER.debug(
+                                    "Global Enable Banking /aspsps fallback failed: %s",
+                                    err,
                                 )
-                                if alt_match is not None:
-                                    match = alt_match
-                                    match_country = probe_country
-                                    self._eb_aspsps = alt_aspsps
-                                    break
+                            if all_aspsps:
+                                q_low = preset_bank.lower()
+                                exact = [
+                                    a
+                                    for a in all_aspsps
+                                    if str(a.get("name", "")).lower() == q_low
+                                ]
+                                partial = [
+                                    a
+                                    for a in all_aspsps
+                                    if q_low in str(a.get("name", "")).lower()
+                                ]
+                                candidates = exact or partial
+                                if candidates:
+                                    pref_order = (
+                                        country,
+                                        "DE",
+                                        "AT",
+                                        "LT",
+                                        "IE",
+                                        "NL",
+                                        "BE",
+                                        "GB",
+                                    )
+                                    candidates.sort(
+                                        key=lambda a: (
+                                            pref_order.index(c)
+                                            if (
+                                                c := str(a.get("country") or "").upper()
+                                            )
+                                            in pref_order
+                                            else len(pref_order)
+                                        )
+                                    )
+                                    match = candidates[0]
+                                    match_country = str(
+                                        match.get("country") or country
+                                    ).upper()
+                                    self._eb_aspsps = all_aspsps
                         if match is not None:
                             self._eb_data[CONF_EB_ASPSP_NAME] = str(match["name"])
                             self._eb_data[CONF_EB_COUNTRY] = match_country
@@ -254,9 +270,14 @@ class EnableBankingFlowMixin(_FlowBase):
         """Pick an ASPSP bank and account type (personal/business)."""
         errors: dict[str, str] = {}
         if user_input is not None:
-            self._eb_data[CONF_EB_ASPSP_NAME] = str(
-                user_input[CONF_EB_ASPSP_NAME]
-            ).strip()
+            raw_choice = str(user_input[CONF_EB_ASPSP_NAME]).strip()
+            # Support "BankName::CC" keys when global multi-country list is shown
+            if "::" in raw_choice:
+                name_part, country_part = raw_choice.rsplit("::", 1)
+                self._eb_data[CONF_EB_ASPSP_NAME] = name_part.strip()
+                self._eb_data[CONF_EB_COUNTRY] = country_part.strip().upper()
+            else:
+                self._eb_data[CONF_EB_ASPSP_NAME] = raw_choice
             self._eb_data["eb_psu_type"] = str(
                 user_input.get("eb_psu_type") or "personal"
             )
