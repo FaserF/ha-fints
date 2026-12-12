@@ -28,7 +28,8 @@
         "title": "PSD2 / Enable Banking Einrichtung",
         "description": "1. Im [Enable Banking Control Panel]({cp_url}) eine API-App mit Redirect-URL `enablebanking.com` anlegen und die `APP_ID.pem`-Datei herunterladen.\n2. `.pem`-Datei unten hochladen — die Application-ID wird automatisch aus dem Dateinamen erkannt.\n\nAnleitung: [SurfHost/ha-enablebanking Setup]({guide_url}).",
         "data": {
-          "eb_key_file": "Enable Banking Private Key (.pem) hochladen",
+          "reuse_existing_key": "Vorhandenes Enable-Banking-Zertifikat wiederverwenden (empfohlen)",
+          "eb_key_file": "Separaten Enable Banking Private Key hochladen (.pem, optional)",
           "eb_app_id": "Application ID (automatisch aus Dateiname / bestehendem Eintrag)",
           "eb_private_key": "Oder RSA Private Key (PEM) manuell einfügen",
           "eb_country": "Ländercode (z. B. DE, AT, NL, BE, FR, GB, ES)",

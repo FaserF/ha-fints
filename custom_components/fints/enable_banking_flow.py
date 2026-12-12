@@ -117,7 +117,11 @@ class EnableBankingFlowMixin(_FlowBase):
                     priv_key = str(raw_pem).strip()
                     if not app_id:
                         app_id = _extract_app_id_from_filename(fpath.name)
-            elif not priv_key and existing is not None:
+            elif (
+                not priv_key
+                and existing is not None
+                and user_input.get("reuse_existing_key", True)
+            ):
                 # Reuse stored private key without ever sending it back to the browser
                 priv_key = str(existing.data.get(CONF_EB_PRIVATE_KEY) or "")
 
@@ -284,7 +288,10 @@ class EnableBankingFlowMixin(_FlowBase):
         return self.async_show_form(
             step_id="eb_credentials",
             data_schema=self._eb_credentials_schema(
-                default_app_id, default_country, default_redirect
+                default_app_id,
+                default_country,
+                default_redirect,
+                has_existing=existing is not None,
             ),
             errors=errors,
             description_placeholders={
@@ -294,10 +301,17 @@ class EnableBankingFlowMixin(_FlowBase):
         )
 
     def _eb_credentials_schema(
-        self, app_id: str, country: str, redirect_url: str
+        self,
+        app_id: str,
+        country: str,
+        redirect_url: str,
+        has_existing: bool = False,
     ) -> vol.Schema:
         """Build Enable Banking credentials upload schema."""
-        return vol.Schema(
+        fields: dict[Any, Any] = {}
+        if has_existing:
+            fields[vol.Optional("reuse_existing_key", default=True)] = bool
+        fields.update(
             {
                 vol.Optional("eb_key_file"): FileSelector(
                     FileSelectorConfig(accept=".pem,.key,application/x-pem-file")
@@ -310,6 +324,7 @@ class EnableBankingFlowMixin(_FlowBase):
                 vol.Optional(CONF_EB_REDIRECT_URL, default=redirect_url): str,
             }
         )
+        return vol.Schema(fields)
 
     async def async_step_eb_select_bank(
         self, user_input: dict[str, Any] | None = None
