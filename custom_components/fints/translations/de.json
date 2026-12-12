@@ -195,11 +195,54 @@
   "issues": {
     "auth_renewal_required": {
       "title": "Bank-Anmeldung muss erneuert werden ({bank})",
-      "description": "Die Bankverbindung für {bank} erfordert eine erneute Anmeldung (TAN-Freigabe, geänderte PIN oder abgelaufene/widerrufene PSD2-Einwilligung). Öffne Einstellungen → Geräte & Dienste → FinTS & Open Banking (PSD2) und klicke auf Neu konfigurieren."
+      "fix_flow": {
+        "step": {
+          "renew_psd2": {
+            "title": "PSD2-Bankfreigabe erneuern ({bank})",
+            "description": "Öffne den folgenden Bank-Autorisierungslink, bestätige den Zugriff und füge anschließend die vollständige Weiterleitungs-URL oder den `code`-Parameter ein:\n\n[{bank} autorisieren]({auth_url})",
+            "data": {
+              "eb_code": "Weiterleitungs-URL oder Autorisierungscode"
+            }
+          },
+          "renew_fints": {
+            "title": "FinTS-Zugangsdaten erneuern ({bank})",
+            "description": "Aktualisiere deine FinTS-PIN oder dein TAN-Verfahren für {bank} und prüfe die Verbindung.",
+            "data": {
+              "pin": "PIN",
+              "tan_medium": "TAN-Medium (optional)"
+            }
+          }
+        },
+        "error": {
+          "cannot_connect": "Autorisierung mit Enable Banking fehlgeschlagen.",
+          "invalid_auth": "Ungültige FinTS-PIN oder Anmeldung abgelehnt.",
+          "missing_auth_code": "Bitte die Weiterleitungs-URL oder den Autorisierungscode einfügen."
+        },
+        "abort": {
+          "entry_not_found": "Der zugehörige Bank-Konfigurationseintrag existiert nicht mehr."
+        }
+      }
     },
     "psd2_consent_expiring": {
-      "title": "PSD2-Bankfreigabe läuft bald ab ({bank})",
-      "description": "Die Open-Banking-/PSD2-Einwilligung für {bank} läuft in {days} Tag(en) ab. Bitte öffne Einstellungen → Geräte & Dienste → FinTS & Open Banking (PSD2) und klicke auf Neu konfigurieren, um die Freigabe rechtzeitig zu verlängern."
+      "title": "PSD2-Bankfreigabe läuft bald ab ({bank} — noch {days} Tag(e))",
+      "fix_flow": {
+        "step": {
+          "renew_psd2": {
+            "title": "PSD2-Bankfreigabe verlängern ({bank})",
+            "description": "Öffne den folgenden Link, um die Open-Banking-Freigabe um weitere 180 Tage zu verlängern, und füge anschließend die Weiterleitungs-URL oder den `code`-Parameter ein:\n\n[{bank} autorisieren]({auth_url})",
+            "data": {
+              "eb_code": "Weiterleitungs-URL oder Autorisierungscode"
+            }
+          }
+        },
+        "error": {
+          "cannot_connect": "Autorisierung mit Enable Banking fehlgeschlagen.",
+          "missing_auth_code": "Bitte die Weiterleitungs-URL oder den Autorisierungscode einfügen."
+        },
+        "abort": {
+          "entry_not_found": "Der zugehörige Bank-Konfigurationseintrag existiert nicht mehr."
+        }
+      }
     }
   }
 }

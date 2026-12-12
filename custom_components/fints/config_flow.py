@@ -116,7 +116,11 @@ class FinTSConfigFlow(EnableBankingFlowMixin, config_entries.ConfigFlow, domain=
             self._fints_preset_server = preset.server if preset else ""
             return await self.async_step_fints_setup()
 
-        all_banks = list(bank_map.values())[:-1] + list(PSD2_BANK_PRESETS) + [bank_map["manual"]]
+        all_banks = (
+            list(bank_map.values())[:-1]
+            + list(PSD2_BANK_PRESETS)
+            + [bank_map["manual"]]
+        )
         opts = [SelectOptionDict(value=p.key, label=p.label) for p in all_banks]
         schema = vol.Schema(
             {

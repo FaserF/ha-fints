@@ -215,11 +215,54 @@
   "issues": {
     "auth_renewal_required": {
       "title": "Bank authentication renewal required ({bank})",
-      "description": "The bank connection for {bank} requires renewed authentication (TAN challenge, PIN update, or expired/revoked PSD2 consent). Open Settings → Devices & Services → FinTS & Open Banking (PSD2) and click Reconfigure to renew."
+      "fix_flow": {
+        "step": {
+          "renew_psd2": {
+            "title": "Renew PSD2 Bank Authorization ({bank})",
+            "description": "Open the bank authorization link below, approve access, and paste either the full redirect callback URL or the `code` parameter:\n\n[Authorize {bank}]({auth_url})",
+            "data": {
+              "eb_code": "Redirect URL or Authorization Code"
+            }
+          },
+          "renew_fints": {
+            "title": "Renew FinTS Credentials ({bank})",
+            "description": "Update your FinTS PIN or TAN medium for {bank} and verify the connection.",
+            "data": {
+              "pin": "PIN",
+              "tan_medium": "TAN Medium (optional)"
+            }
+          }
+        },
+        "error": {
+          "cannot_connect": "Could not verify authorization with Enable Banking.",
+          "invalid_auth": "Invalid FinTS PIN or authentication rejected.",
+          "missing_auth_code": "Please paste the redirect URL or authorization code."
+        },
+        "abort": {
+          "entry_not_found": "The corresponding bank configuration entry no longer exists."
+        }
+      }
     },
     "psd2_consent_expiring": {
-      "title": "PSD2 bank consent expiring soon ({bank})",
-      "description": "The Open Banking / PSD2 consent for {bank} expires in {days} day(s). Please open Settings → Devices & Services → FinTS & Open Banking (PSD2) and click Reconfigure to renew authorization before access is interrupted."
+      "title": "PSD2 bank consent expiring soon ({bank} — {days} day(s) left)",
+      "fix_flow": {
+        "step": {
+          "renew_psd2": {
+            "title": "Renew PSD2 Bank Consent ({bank})",
+            "description": "Open the bank authorization link below to extend access for another 180 days, then paste the redirect callback URL or `code` parameter:\n\n[Authorize {bank}]({auth_url})",
+            "data": {
+              "eb_code": "Redirect URL or Authorization Code"
+            }
+          }
+        },
+        "error": {
+          "cannot_connect": "Could not verify authorization with Enable Banking.",
+          "missing_auth_code": "Please paste the redirect URL or authorization code."
+        },
+        "abort": {
+          "entry_not_found": "The corresponding bank configuration entry no longer exists."
+        }
+      }
     }
   }
 }

@@ -1,0 +1,235 @@
+"""Repair flows for the FinTS & Open Banking (PSD2) integration."""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from typing import Any
+from urllib.parse import parse_qs, urlparse
+
+import voluptuous as vol
+from homeassistant import data_entry_flow
+from homeassistant.components.repairs import RepairsFlow
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.selector import (
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
+)
+
+from .client import FinTSClient
+from .const import (
+    CONF_BANK_CODE,
+    CONF_CONNECTION_TYPE,
+    CONF_CUSTOMER_ID,
+    CONF_EB_APP_ID,
+    CONF_EB_ASPSP_NAME,
+    CONF_EB_COUNTRY,
+    CONF_EB_PRIVATE_KEY,
+    CONF_EB_REDIRECT_URL,
+    CONF_EB_SESSION_ID,
+    CONF_EB_VALID_UNTIL,
+    CONF_LOGIN,
+    CONF_PIN,
+    CONF_PRODUCT_ID,
+    CONF_SERVER,
+    CONF_TAN_MEDIUM,
+    CONNECTION_TYPE_ENABLE_BANKING,
+    DEFAULT_PRODUCT_ID,
+    DOMAIN,
+)
+from .enable_banking import DEFAULT_EB_REDIRECT_URL, EnableBankingClient
+
+_LOGGER = logging.getLogger(__name__)
+
+
+def _extract_code(raw: str) -> str:
+    """Extract OAuth authorization code from a callback URL or raw code string."""
+    cleaned = raw.strip()
+    if "code=" in cleaned:
+        parsed = urlparse(cleaned)
+        qs = parse_qs(parsed.query)
+        if qs.get("code"):
+            return str(qs["code"][0]).strip()
+    return cleaned
+
+
+class FinTSRepairFlow(RepairsFlow):
+    """Repair flow to renew FinTS credentials or Enable Banking PSD2 consent."""
+
+    def __init__(self, issue_id: str, entry_id: str) -> None:
+        """Initialize the repair flow."""
+        super().__init__()
+        self._issue_id = issue_id
+        self._entry_id = entry_id
+        self._auth_url: str = ""
+        self._eb_client: EnableBankingClient | None = None
+
+    def _get_entry(self) -> ConfigEntry | None:
+        return self.hass.config_entries.async_get_entry(self._entry_id)
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> data_entry_flow.FlowResult:
+        """Route to FinTS or Enable Banking repair step."""
+        entry = self._get_entry()
+        if entry is None:
+            ir.async_delete_issue(self.hass, DOMAIN, self._issue_id)
+            return self.async_abort(reason="entry_not_found")
+
+        if entry.data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_ENABLE_BANKING:
+            return await self.async_step_renew_psd2(user_input)
+        return await self.async_step_renew_fints(user_input)
+
+    async def async_step_renew_psd2(
+        self, user_input: dict[str, Any] | None = None
+    ) -> data_entry_flow.FlowResult:
+        """Renew Enable Banking PSD2 OAuth2 consent directly in the repair flow."""
+        entry = self._get_entry()
+        if entry is None:
+            return self.async_abort(reason="entry_not_found")
+
+        errors: dict[str, str] = {}
+        if self._eb_client is None:
+            self._eb_client = EnableBankingClient(
+                hass=self.hass,
+                app_id=str(entry.data.get(CONF_EB_APP_ID, "")),
+                private_key_pem=str(entry.data.get(CONF_EB_PRIVATE_KEY, "")),
+                aspsp_name=str(entry.data.get(CONF_EB_ASPSP_NAME, "")),
+                country=str(entry.data.get(CONF_EB_COUNTRY, "DE")),
+            )
+
+        if user_input is not None:
+            code = _extract_code(str(user_input.get("eb_code") or ""))
+            if not code:
+                errors["eb_code"] = "missing_auth_code"
+            else:
+                try:
+                    sess = await self._eb_client.async_create_session(code)
+                    new_data = dict(entry.data)
+                    new_data[CONF_EB_SESSION_ID] = sess["session_id"]
+                    access = sess.get("access") or {}
+                    if isinstance(access, dict) and access.get("valid_until"):
+                        new_data[CONF_EB_VALID_UNTIL] = str(access["valid_until"])
+                    self.hass.config_entries.async_update_entry(entry, data=new_data)
+                    ir.async_delete_issue(
+                        self.hass, DOMAIN, f"auth_renewal_required_{entry.entry_id}"
+                    )
+                    ir.async_delete_issue(
+                        self.hass, DOMAIN, f"psd2_consent_expiring_{entry.entry_id}"
+                    )
+                    await self.hass.config_entries.async_reload(entry.entry_id)
+                    return self.async_create_entry(title="", data={})
+                except Exception as err:
+                    _LOGGER.warning("PSD2 repair renewal failed: %s", err)
+                    errors["base"] = "cannot_connect"
+
+        if not self._auth_url:
+            try:
+                redirect_url = str(
+                    entry.data.get(CONF_EB_REDIRECT_URL) or DEFAULT_EB_REDIRECT_URL
+                )
+                self._auth_url = await self._eb_client.async_start_auth(
+                    redirect_url=redirect_url,
+                    state=str(uuid.uuid4()),
+                    valid_days=180,
+                )
+            except Exception as err:
+                _LOGGER.warning("Failed to create PSD2 repair auth link: %s", err)
+                errors["base"] = "cannot_connect"
+
+        return self.async_show_form(
+            step_id="renew_psd2",
+            data_schema=vol.Schema(
+                {
+                    vol.Required("eb_code"): TextSelector(
+                        TextSelectorConfig(type=TextSelectorType.TEXT)
+                    ),
+                }
+            ),
+            errors=errors,
+            description_placeholders={
+                "bank": str(entry.data.get(CONF_EB_ASPSP_NAME) or entry.title),
+                "auth_url": self._auth_url or "https://enablebanking.com/",
+            },
+        )
+
+    async def async_step_renew_fints(
+        self, user_input: dict[str, Any] | None = None
+    ) -> data_entry_flow.FlowResult:
+        """Update FinTS PIN / TAN medium directly in the repair flow."""
+        entry = self._get_entry()
+        if entry is None:
+            return self.async_abort(reason="entry_not_found")
+
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            new_pin = str(user_input.get(CONF_PIN) or entry.data.get(CONF_PIN, ""))
+            new_tan = str(
+                user_input.get(CONF_TAN_MEDIUM) or entry.data.get(CONF_TAN_MEDIUM, "")
+            )
+            client = FinTSClient(
+                hass=self.hass,
+                bank_code=entry.data[CONF_BANK_CODE],
+                login=entry.data[CONF_LOGIN],
+                pin=new_pin,
+                server=entry.data[CONF_SERVER],
+                customer_id=entry.data.get(CONF_CUSTOMER_ID),
+                product_id=entry.options.get(
+                    CONF_PRODUCT_ID,
+                    entry.data.get(CONF_PRODUCT_ID, DEFAULT_PRODUCT_ID),
+                ),
+                tan_medium=new_tan or None,
+            )
+            try:
+                await client.async_fetch_all_data()
+            except Exception as err:
+                _LOGGER.warning("FinTS repair verification failed: %s", err)
+                errors["base"] = "invalid_auth"
+            else:
+                new_data = dict(entry.data)
+                new_data[CONF_PIN] = new_pin
+                if new_tan:
+                    new_data[CONF_TAN_MEDIUM] = new_tan
+                self.hass.config_entries.async_update_entry(entry, data=new_data)
+                ir.async_delete_issue(
+                    self.hass, DOMAIN, f"auth_renewal_required_{entry.entry_id}"
+                )
+                await self.hass.config_entries.async_reload(entry.entry_id)
+                return self.async_create_entry(title="", data={})
+
+        return self.async_show_form(
+            step_id="renew_fints",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_PIN, default=str(entry.data.get(CONF_PIN, ""))
+                    ): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
+                    vol.Optional(
+                        CONF_TAN_MEDIUM,
+                        default=str(entry.data.get(CONF_TAN_MEDIUM, "")),
+                    ): TextSelector(TextSelectorConfig(type=TextSelectorType.TEXT)),
+                }
+            ),
+            errors=errors,
+            description_placeholders={
+                "bank": str(entry.title or entry.data.get(CONF_BANK_CODE, "Bank")),
+            },
+        )
+
+
+async def async_create_fix_flow(
+    hass: HomeAssistant,
+    issue_id: str,
+    data: dict[str, Any] | None,
+) -> RepairsFlow:
+    """Create a repair fix flow for FinTS / Enable Banking issues."""
+    entry_id = str((data or {}).get("entry_id") or "")
+    if not entry_id:
+        for prefix in ("auth_renewal_required_", "psd2_consent_expiring_"):
+            if issue_id.startswith(prefix):
+                entry_id = issue_id.removeprefix(prefix)
+                break
+    return FinTSRepairFlow(issue_id=issue_id, entry_id=entry_id)

@@ -170,9 +170,8 @@ class EnableBankingFlowMixin(_FlowBase):
                     return await self.async_step_eb_select_bank()
 
         default_app_id = existing.data.get(CONF_EB_APP_ID, "") if existing else ""
-        default_country = (
-            getattr(self, "_eb_preset_country", "")
-            or (existing.data.get(CONF_EB_COUNTRY, "DE") if existing else "DE")
+        default_country = getattr(self, "_eb_preset_country", "") or (
+            existing.data.get(CONF_EB_COUNTRY, "DE") if existing else "DE"
         )
         default_redirect = (
             existing.data.get(CONF_EB_REDIRECT_URL, DEFAULT_EB_REDIRECT_URL)

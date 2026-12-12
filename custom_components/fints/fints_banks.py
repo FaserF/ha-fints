@@ -33,15 +33,53 @@ class FinTSBankPreset:
 
 
 PSD2_BANK_PRESETS: tuple[FinTSBankPreset, ...] = (
-    FinTSBankPreset("psd2_revolut", "Revolut (PSD2 / Open Banking)", "", "", "enable_banking", "DE"),
-    FinTSBankPreset("psd2_n26", "N26 (PSD2 / Open Banking)", "", "", "enable_banking", "DE"),
-    FinTSBankPreset("psd2_c24", "C24 Bank (PSD2 / Open Banking)", "", "", "enable_banking", "DE"),
-    FinTSBankPreset("psd2_traderepublic", "Trade Republic (PSD2 Cash-only — see ha-traderepublic)", "", "", "enable_banking", "DE"),
-    FinTSBankPreset("psd2_wise", "Wise (PSD2 / Open Banking)", "", "", "enable_banking", "BE"),
-    FinTSBankPreset("psd2_bunq", "bunq (PSD2 / Open Banking)", "", "", "enable_banking", "NL"),
-    FinTSBankPreset("psd2_openbank", "Openbank (PSD2 / Open Banking)", "", "", "enable_banking", "DE"),
-    FinTSBankPreset("psd2_vivid", "Vivid Money (PSD2 / Open Banking)", "", "", "enable_banking", "DE"),
-    FinTSBankPreset("psd2_other", "Other European Bank (PSD2 / Enable Banking — 2,500+ banks)", "", "", "enable_banking", "DE"),
+    FinTSBankPreset(
+        "psd2_revolut", "Revolut (PSD2 / Open Banking)", "", "", "enable_banking", "DE"
+    ),
+    FinTSBankPreset(
+        "psd2_n26", "N26 (PSD2 / Open Banking)", "", "", "enable_banking", "DE"
+    ),
+    FinTSBankPreset(
+        "psd2_c24", "C24 Bank (PSD2 / Open Banking)", "", "", "enable_banking", "DE"
+    ),
+    FinTSBankPreset(
+        "psd2_traderepublic",
+        "Trade Republic (PSD2 Cash-only — see ha-traderepublic)",
+        "",
+        "",
+        "enable_banking",
+        "DE",
+    ),
+    FinTSBankPreset(
+        "psd2_wise", "Wise (PSD2 / Open Banking)", "", "", "enable_banking", "BE"
+    ),
+    FinTSBankPreset(
+        "psd2_bunq", "bunq (PSD2 / Open Banking)", "", "", "enable_banking", "NL"
+    ),
+    FinTSBankPreset(
+        "psd2_openbank",
+        "Openbank (PSD2 / Open Banking)",
+        "",
+        "",
+        "enable_banking",
+        "DE",
+    ),
+    FinTSBankPreset(
+        "psd2_vivid",
+        "Vivid Money (PSD2 / Open Banking)",
+        "",
+        "",
+        "enable_banking",
+        "DE",
+    ),
+    FinTSBankPreset(
+        "psd2_other",
+        "Other European Bank (PSD2 / Enable Banking — 2,500+ banks)",
+        "",
+        "",
+        "enable_banking",
+        "DE",
+    ),
 )
 
 PSD2_ASPSP_NAMES: dict[str, str] = {
@@ -58,21 +96,93 @@ PSD2_ASPSP_NAMES: dict[str, str] = {
 
 
 FINTS_BANK_PRESETS: tuple[FinTSBankPreset, ...] = (
-    FinTSBankPreset("ing", "ING-DiBa (50010517)", "50010517", "https://fints.ing-diba.de/fints/"),
-    FinTSBankPreset("dkb", "DKB - Deutsche Kreditbank (12030000)", "12030000", "https://banking-dkb.s-fints-pt-dkb.de/fints30"),
-    FinTSBankPreset("deutsche_bank", "Deutsche Bank (10070000)", "10070000", "https://fints.deutsche-bank.de/fints"),
-    FinTSBankPreset("norisbank", "Norisbank (10077777)", "10077777", "https://fints.norisbank.de/fints"),
-    FinTSBankPreset("postbank", "Postbank (10010010)", "10010010", "https://fints.postbank.de/fints/"),
-    FinTSBankPreset("commerzbank", "Commerzbank (10040000)", "10040000", "https://fints1.commerzbank.de/fints"),
-    FinTSBankPreset("gls", "GLS Bank (43060967)", "43060967", "https://fints1.atruvia.de/cgi-bin/hbciservlet"),
-    FinTSBankPreset("1822direkt", "1822direkt (50050201)", "50050201", "https://banking-hes.s-fints-pt-hes.de/fints30"),
-    FinTSBankPreset("consorsbank", "Consorsbank (76030080)", "76030080", "https://brokerage-hbci.consorsbank.de/hbci"),
-    FinTSBankPreset("targobank", "Targobank (30020900)", "30020900", "https://fints.targobank.de/fints"),
-    FinTSBankPreset("triodos", "Triodos Bank (50031000)", "50031000", "https://fints1.atruvia.de/cgi-bin/hbciservlet"),
-    FinTSBankPreset("meine_bank", "Meine Bank / RB Hochtaunus (50061741)", "50061741", "https://fints1.atruvia.de/cgi-bin/hbciservlet"),
-    FinTSBankPreset("volksbank", "Volksbank / Raiffeisenbank (Atruvia — enter BLZ)", "", "https://fints1.atruvia.de/cgi-bin/hbciservlet"),
-    FinTSBankPreset("psd", "PSD Bank (Atruvia — enter BLZ)", "", "https://fints1.atruvia.de/cgi-bin/hbciservlet"),
-    FinTSBankPreset("sparda", "Sparda-Bank (enter BLZ)", "", "https://fints.sparda.de/cgi-bin/hbciservlet"),
+    FinTSBankPreset(
+        "ing", "ING-DiBa (50010517)", "50010517", "https://fints.ing-diba.de/fints/"
+    ),
+    FinTSBankPreset(
+        "dkb",
+        "DKB - Deutsche Kreditbank (12030000)",
+        "12030000",
+        "https://banking-dkb.s-fints-pt-dkb.de/fints30",
+    ),
+    FinTSBankPreset(
+        "deutsche_bank",
+        "Deutsche Bank (10070000)",
+        "10070000",
+        "https://fints.deutsche-bank.de/fints",
+    ),
+    FinTSBankPreset(
+        "norisbank",
+        "Norisbank (10077777)",
+        "10077777",
+        "https://fints.norisbank.de/fints",
+    ),
+    FinTSBankPreset(
+        "postbank",
+        "Postbank (10010010)",
+        "10010010",
+        "https://fints.postbank.de/fints/",
+    ),
+    FinTSBankPreset(
+        "commerzbank",
+        "Commerzbank (10040000)",
+        "10040000",
+        "https://fints1.commerzbank.de/fints",
+    ),
+    FinTSBankPreset(
+        "gls",
+        "GLS Bank (43060967)",
+        "43060967",
+        "https://fints1.atruvia.de/cgi-bin/hbciservlet",
+    ),
+    FinTSBankPreset(
+        "1822direkt",
+        "1822direkt (50050201)",
+        "50050201",
+        "https://banking-hes.s-fints-pt-hes.de/fints30",
+    ),
+    FinTSBankPreset(
+        "consorsbank",
+        "Consorsbank (76030080)",
+        "76030080",
+        "https://brokerage-hbci.consorsbank.de/hbci",
+    ),
+    FinTSBankPreset(
+        "targobank",
+        "Targobank (30020900)",
+        "30020900",
+        "https://fints.targobank.de/fints",
+    ),
+    FinTSBankPreset(
+        "triodos",
+        "Triodos Bank (50031000)",
+        "50031000",
+        "https://fints1.atruvia.de/cgi-bin/hbciservlet",
+    ),
+    FinTSBankPreset(
+        "meine_bank",
+        "Meine Bank / RB Hochtaunus (50061741)",
+        "50061741",
+        "https://fints1.atruvia.de/cgi-bin/hbciservlet",
+    ),
+    FinTSBankPreset(
+        "volksbank",
+        "Volksbank / Raiffeisenbank (Atruvia — enter BLZ)",
+        "",
+        "https://fints1.atruvia.de/cgi-bin/hbciservlet",
+    ),
+    FinTSBankPreset(
+        "psd",
+        "PSD Bank (Atruvia — enter BLZ)",
+        "",
+        "https://fints1.atruvia.de/cgi-bin/hbciservlet",
+    ),
+    FinTSBankPreset(
+        "sparda",
+        "Sparda-Bank (enter BLZ)",
+        "",
+        "https://fints.sparda.de/cgi-bin/hbciservlet",
+    ),
     FinTSBankPreset("sparkasse", "Sparkasse (enter BLZ & regional URL)", "", ""),
     FinTSBankPreset("manual", "Manual / Other Bank (enter BLZ & URL)", "", ""),
 )
@@ -131,7 +241,9 @@ async def async_get_fints_bank_map(hass: HomeAssistant) -> dict[str, FinTSBankPr
                         parse_aqbanking_de_archive, raw
                     )
         except Exception as err:
-            _LOGGER.debug("AqBanking live bank list fetch failed, using presets: %s", err)
+            _LOGGER.debug(
+                "AqBanking live bank list fetch failed, using presets: %s", err
+            )
             _CACHED_LIVE_BANKS = {}
 
     curated_blzs = {p.bank_code for p in FINTS_BANK_PRESETS if p.bank_code}

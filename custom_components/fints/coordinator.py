@@ -6,7 +6,6 @@ import logging
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
@@ -169,9 +168,10 @@ class FinTSDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.hass,
             DOMAIN,
             f"auth_renewal_required_{self.entry.entry_id}",
-            is_fixable=False,
+            is_fixable=True,
             is_persistent=True,
             severity=ir.IssueSeverity.ERROR,
+            data={"entry_id": self.entry.entry_id},
             translation_key="auth_renewal_required",
             translation_placeholders={
                 "bank": str(self.entry.title or "Bank"),
@@ -185,10 +185,9 @@ class FinTSDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
 
     def _update_psd2_expiry_notification(self, data: dict[str, Any]) -> None:
-        """Create HA Repair (<8 days) and notification (<=14 days) before PSD2 consent expiry."""
+        """Create a fixable HA Repair issue when PSD2 consent expires in < 8 days."""
         if self.connection_type != CONNECTION_TYPE_ENABLE_BANKING:
             return
-        notif_id = f"{DOMAIN}_psd2_expiry_{self.entry.entry_id}"
         repair_id = f"psd2_consent_expiring_{self.entry.entry_id}"
         days_rem = data.get("psd2_days_remaining")
         bank = str(data.get("bank_name") or self.entry.title)
@@ -197,9 +196,10 @@ class FinTSDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self.hass,
                 DOMAIN,
                 repair_id,
-                is_fixable=False,
+                is_fixable=True,
                 is_persistent=True,
                 severity=ir.IssueSeverity.WARNING,
+                data={"entry_id": self.entry.entry_id},
                 translation_key="psd2_consent_expiring",
                 translation_placeholders={
                     "bank": bank,
@@ -209,21 +209,6 @@ class FinTSDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         else:
             ir.async_delete_issue(self.hass, DOMAIN, repair_id)
 
-        if isinstance(days_rem, int) and days_rem <= 14:
-            persistent_notification.async_create(
-                self.hass,
-                (
-                    f"PSD2 / Open Banking consent for **{bank}** expires in "
-                    f"**{days_rem} day(s)**. Please reconfigure the integration "
-                    "under Settings → Devices & Services → FinTS & Open Banking (PSD2) "
-                    "to renew authorization."
-                ),
-                title="PSD2 Consent Expiring Soon",
-                notification_id=notif_id,
-            )
-        else:
-            persistent_notification.async_dismiss(self.hass, notif_id)
-
     async def _async_update_data(self) -> dict[str, Any]:
         """Fetch the latest banking data from FinTS or PSD2/Enable Banking."""
         try:
@@ -232,9 +217,8 @@ class FinTSDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._create_auth_repair_issue()
             raise
         except UpdateFailed as err:
-            if (
-                self.connection_type == CONNECTION_TYPE_ENABLE_BANKING
-                and isinstance(self.data, dict)
+            if self.connection_type == CONNECTION_TYPE_ENABLE_BANKING and isinstance(
+                self.data, dict
             ):
                 _LOGGER.warning(
                     "PSD2 poll failed for %s (%s); serving cached balances to avoid unavailable state",
@@ -249,7 +233,9 @@ class FinTSDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     if self._psd2_cached_at
                     else 999999.0
                 )
-                fallback["stale"] = age > 57600 or "429" in str(err) or "rate limit" in str(err).lower()
+                fallback["stale"] = (
+                    age > 57600 or "429" in str(err) or "rate limit" in str(err).lower()
+                )
                 return fallback
             raise
 
