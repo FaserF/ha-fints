@@ -242,12 +242,14 @@ class MockOptionsFlow:
         step_id: str,
         data_schema: Any = None,
         errors: dict[str, str] | None = None,
+        description_placeholders: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         return {
             "type": "form",
             "step_id": step_id,
             "data_schema": data_schema,
             "errors": errors or {},
+            "description_placeholders": description_placeholders or {},
         }
 
     def async_create_entry(

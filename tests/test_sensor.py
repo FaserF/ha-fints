@@ -3,12 +3,11 @@
 from datetime import UTC, datetime
 from unittest.mock import MagicMock
 
+from custom_components.fints.binary_sensor import FinTSConnectionBinarySensor
 from custom_components.fints.const import DOMAIN
 from custom_components.fints.coordinator import FinTSDataUpdateCoordinator
 from custom_components.fints.sensor import (
     FinTSAccountBalanceSensor,
-    FinTSActiveTanMechanismSensor,
-    FinTSBankNameSensor,
     FinTSHoldingsAccountSensor,
     FinTSLastTransactionSensor,
     FinTSNetWorthSensor,
@@ -166,17 +165,14 @@ def test_net_worth_sensor(mock_hass, mock_config_entry):
 
 
 def test_bank_name_and_tan_sensors(mock_hass, mock_config_entry):
-    """Test bank metadata and active TAN sensors."""
+    """Test consolidated bank metadata and active TAN attributes on Bank Connection."""
     coord = create_sample_coordinator(mock_hass, mock_config_entry)
-    bank_sensor = FinTSBankNameSensor(coord, mock_config_entry, "1.0.0")
-    assert bank_sensor.native_value == "Commerzbank AG"
-    assert bank_sensor.extra_state_attributes["bank_code"] == "37050198"
-
-    tan_sensor = FinTSActiveTanMechanismSensor(coord, mock_config_entry, "1.0.0")
-    assert tan_sensor.native_value == "901: Mobile-TAN"
-    assert (
-        "902: photoTAN" in tan_sensor.extra_state_attributes["available_tan_mechanisms"]
-    )
+    conn_sensor = FinTSConnectionBinarySensor(coord, mock_config_entry, "1.0.0")
+    attrs = conn_sensor.extra_state_attributes
+    assert attrs["bank_name"] == "Commerzbank AG"
+    assert attrs["bank_code"] == "37050198"
+    assert attrs["active_tan_method"] == "901: Mobile-TAN"
+    assert "902: photoTAN" in attrs["available_tan_mechanisms"]
 
 
 def test_holdings_account_sensor(mock_hass, mock_config_entry):
