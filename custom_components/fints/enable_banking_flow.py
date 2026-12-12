@@ -235,6 +235,17 @@ class EnableBankingFlowMixin(_FlowBase):
                             self._eb_data[CONF_EB_COUNTRY] = match_country
                             self._eb_data["eb_psu_type"] = "personal"
                             return await self._async_prepare_eb_auth(errors)
+                        if match is None and any(
+                            "mock" in str(a.get("name", "")).lower()
+                            for a in self._eb_aspsps
+                        ):
+                            _LOGGER.warning(
+                                "Enable Banking app appears to be in Sandbox mode (found Mock ASPSP, %d entries). "
+                                "Create/switch to a Production app in Enable Banking Control Panel for '%s'.",
+                                len(self._eb_aspsps),
+                                preset_bank,
+                            )
+                            errors["base"] = "sandbox_no_bank"
                         _LOGGER.warning(
                             "No Enable Banking ASPSP match found for '%s' in %s or global list (%d entries)",
                             preset_bank,
@@ -283,11 +294,18 @@ class EnableBankingFlowMixin(_FlowBase):
         errors: dict[str, str] = {}
         if user_input is not None:
             raw_choice = str(user_input[CONF_EB_ASPSP_NAME]).strip()
-            # Support "BankName::CC" keys when global multi-country list is shown
             if "::" in raw_choice:
                 name_part, country_part = raw_choice.rsplit("::", 1)
                 self._eb_data[CONF_EB_ASPSP_NAME] = name_part.strip()
                 self._eb_data[CONF_EB_COUNTRY] = country_part.strip().upper()
+            elif (
+                raw_choice.endswith(")")
+                and " (" in raw_choice
+                and len(raw_choice.rsplit(" (", 1)[1][:-1]) == 2
+            ):
+                name_part, country_part = raw_choice.rsplit(" (", 1)
+                self._eb_data[CONF_EB_ASPSP_NAME] = name_part.strip()
+                self._eb_data[CONF_EB_COUNTRY] = country_part[:-1].strip().upper()
             else:
                 self._eb_data[CONF_EB_ASPSP_NAME] = raw_choice
             self._eb_data["eb_psu_type"] = str(
@@ -298,6 +316,11 @@ class EnableBankingFlowMixin(_FlowBase):
         from .fints_banks import PSD2_ASPSP_NAMES
 
         by_name: dict[str, str] = {}
+        name_counts: dict[str, int] = {}
+        for a in self._eb_aspsps:
+            n = str(a.get("name") or "").strip()
+            if n:
+                name_counts[n] = name_counts.get(n, 0) + 1
         for a in self._eb_aspsps:
             name = str(a.get("name") or "").strip()
             if not name:
@@ -306,7 +329,7 @@ class EnableBankingFlowMixin(_FlowBase):
                 a.get("country") or self._eb_data.get(CONF_EB_COUNTRY) or ""
             ).upper()
             bic = str(a.get("bic") or "")
-            key = f"{name}::{cc}" if cc else name
+            key = f"{name} ({cc})" if name_counts.get(name, 0) > 1 and cc else name
             parts = [p for p in (cc, bic) if p]
             by_name[key] = f"{name} ({' · '.join(parts)})" if parts else name
 
@@ -405,6 +428,11 @@ class EnableBankingFlowMixin(_FlowBase):
         from .fints_banks import PSD2_ASPSP_NAMES
 
         by_name: dict[str, str] = {}
+        name_counts: dict[str, int] = {}
+        for a in self._eb_aspsps:
+            n = str(a.get("name") or "").strip()
+            if n:
+                name_counts[n] = name_counts.get(n, 0) + 1
         for a in self._eb_aspsps:
             name = str(a.get("name") or "").strip()
             if not name:
@@ -413,7 +441,7 @@ class EnableBankingFlowMixin(_FlowBase):
                 a.get("country") or self._eb_data.get(CONF_EB_COUNTRY) or ""
             ).upper()
             bic = str(a.get("bic") or "")
-            key = f"{name}::{cc}" if cc else name
+            key = f"{name} ({cc})" if name_counts.get(name, 0) > 1 and cc else name
             parts = [p for p in (cc, bic) if p]
             by_name[key] = f"{name} ({' · '.join(parts)})" if parts else name
 
