@@ -29,6 +29,8 @@ if sys.platform == "win32":
 
 if "voluptuous" not in sys.modules:
     vol_mock = MagicMock()
+    vol_mock.__name__ = "voluptuous"
+    vol_mock.__spec__ = None
     vol_mock.Schema = lambda schema, *args, **kwargs: schema
     vol_mock.Required = lambda key, *args, **kwargs: key
     vol_mock.Optional = lambda key, *args, **kwargs: key
@@ -46,6 +48,7 @@ def mock_submodule(name: str) -> None:
         full_name = ".".join(parts[:i])
         if full_name not in sys.modules:
             mock = MagicMock()
+            mock.__name__ = full_name
             mock.__path__ = []
             mock.__spec__ = None
             sys.modules[full_name] = mock
