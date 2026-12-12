@@ -25,7 +25,7 @@ from .hub_coordinator import (
 
 
 def get_portfolio_hub_device_info(
-    version: str, configuration_url: str | None = None
+    version: str = "", configuration_url: str | None = None
 ) -> DeviceInfo:
     """Return DeviceInfo for the central Wealth & Portfolio Hub device."""
     return DeviceInfo(
@@ -33,8 +33,6 @@ def get_portfolio_hub_device_info(
         name="Wealth & Portfolio Hub",
         manufacturer="FinTS",
         model="Multi-Broker Aggregator",
-        sw_version=version,
-        configuration_url=configuration_url,
     )
 
 
@@ -107,9 +105,34 @@ ANALYTICS_SENSOR_DESCRIPTIONS: tuple[FinTSAnalyticsSensorDescription, ...] = (
         entity_registry_enabled_default=True,
         value_fn=lambda d: d.get("portfolio", {}).get("total_cash"),
         attrs_fn=lambda d: {
+            "girokonto_total": d.get("portfolio", {}).get("girokonto_total"),
+            "tagesgeld_total": d.get("portfolio", {}).get("tagesgeld_total"),
+            "festgeld_total": d.get("portfolio", {}).get("festgeld_total"),
+            "verrechnungskonto_total": d.get("portfolio", {}).get("verrechnungskonto_total"),
+            "ecb_deposit_rate": d.get("portfolio", {}).get("ecb_deposit_rate"),
+            "expected_annual_interest": d.get("portfolio", {}).get("expected_annual_interest"),
+            "expected_monthly_interest": d.get("portfolio", {}).get("expected_monthly_interest"),
+            "weighted_cash_interest_rate": d.get("portfolio", {}).get("weighted_cash_interest_rate"),
+            "real_cash_yield_percent": d.get("portfolio", {}).get("real_cash_yield_percent"),
             "cash_accounts": d.get("portfolio", {}).get("cash_accounts", []),
             "external_brokers": d.get("portfolio", {}).get("external_brokers", {}),
             "manual_accounts": d.get("manual_accounts", {}),
+        },
+    ),
+    FinTSAnalyticsSensorDescription(
+        key="expected_annual_interest",
+        name="Projected Annual Interest",
+        icon="mdi:percent-outline",
+        device_class=SensorDeviceClass.MONETARY,
+        state_class=SensorStateClass.TOTAL,
+        native_unit_of_measurement="EUR",
+        entity_registry_enabled_default=True,
+        value_fn=lambda d: d.get("portfolio", {}).get("expected_annual_interest"),
+        attrs_fn=lambda d: {
+            "expected_monthly_interest": d.get("portfolio", {}).get("expected_monthly_interest"),
+            "weighted_cash_interest_rate": d.get("portfolio", {}).get("weighted_cash_interest_rate"),
+            "real_cash_yield_percent": d.get("portfolio", {}).get("real_cash_yield_percent"),
+            "ecb_deposit_rate": d.get("portfolio", {}).get("ecb_deposit_rate"),
         },
     ),
     FinTSAnalyticsSensorDescription(

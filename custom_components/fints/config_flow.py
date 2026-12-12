@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime
 from typing import Any
 
 import voluptuous as vol
@@ -24,10 +25,12 @@ from .client import FinTSClient
 from .const import (
     CONF_BANK_CODE,
     CONF_BLZ,
+    CONF_CONNECTION_TYPE,
     CONF_CUSTOMER_ID,
     CONF_DISCOVER_TRADEREPUBLIC,
     CONF_DISCOVER_TRADING212,
     CONF_ENABLE_GRANULAR_ENTITIES,
+    CONF_FETCH_TRANSACTIONS,
     CONF_INFLATION_MODE,
     CONF_INFLATION_RATE,
     CONF_LOGIN,
@@ -43,7 +46,9 @@ from .const import (
     CONF_SERVER,
     CONF_TAN_MEDIUM,
     CONF_TRANSACTION_DAYS,
-    CONF_UI_URL,
+    CONNECTION_TYPE_ENABLE_BANKING,
+    CONNECTION_TYPE_FINTS,
+    DEFAULT_FETCH_TRANSACTIONS,
     DEFAULT_INFLATION_MODE,
     DEFAULT_INFLATION_RATE,
     DEFAULT_MARIADB_DATABASE,
@@ -56,24 +61,85 @@ from .const import (
     DOMAIN,
     MIN_SCAN_INTERVAL,
 )
-from .hub_coordinator import CONF_INCLUDED_FINTS_ENTRIES
+from .enable_banking_flow import EnableBankingFlowMixin
+from .fints_banks import FINTS_BANK_PRESETS, FINTS_PRESET_MAP
+from .hub_coordinator import (
+    CONF_INCLUDED_FINTS_ENTRIES,
+    ECB_DE_HICP_URL,
+    HUB_COORDINATOR_KEY,
+    async_fetch_ecb_rate,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
 
-class FinTSConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
-    """Handle a config flow for FinTS Banking."""
+class FinTSConfigFlow(EnableBankingFlowMixin, config_entries.ConfigFlow, domain=DOMAIN):
+    """Handle a config flow for FinTS Banking & PSD2 Open Banking."""
 
     VERSION = 1
 
     def __init__(self) -> None:
         """Initialize the config flow."""
         self._reauth_entry: config_entries.ConfigEntry | None = None
+        self._fints_preset_blz: str = ""
+        self._fints_preset_server: str = ""
+        self._eb_data: dict[str, Any] = {}
+        self._eb_aspsps: list[dict[str, Any]] = []
+        self._eb_auth_url: str = ""
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
-        """Handle the initial user step."""
+        """Let the user choose FinTS 3.0 or PSD2 / Open Banking (Enable Banking)."""
+        if user_input is not None:
+            if user_input.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_ENABLE_BANKING:
+                return await self.async_step_eb_credentials()
+            return await self.async_step_fints_bank_select()
+
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_CONNECTION_TYPE, default=CONNECTION_TYPE_FINTS
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=[
+                            SelectOptionDict(
+                                value=CONNECTION_TYPE_FINTS,
+                                label="FinTS 3.0 / HBCI (ING, DKB, Sparkasse, Volksbank)",
+                            ),
+                            SelectOptionDict(
+                                value=CONNECTION_TYPE_ENABLE_BANKING,
+                                label="PSD2 / Open Banking (Enable Banking: Revolut, N26, C24, etc.)",
+                            ),
+                        ],
+                        mode=SelectSelectorMode.LIST,
+                    )
+                )
+            }
+        )
+        return self.async_show_form(step_id="user", data_schema=schema)
+
+    async def async_step_fints_bank_select(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Let the user pick a FinTS bank preset to pre-fill BLZ & server URL."""
+        if user_input is not None:
+            preset = FINTS_PRESET_MAP.get(str(user_input.get("fints_bank_preset", "manual")))
+            self._fints_preset_blz = preset.bank_code if preset else ""
+            self._fints_preset_server = preset.server if preset else ""
+            return await self.async_step_fints_setup()
+        opts = [SelectOptionDict(value=p.key, label=p.label) for p in FINTS_BANK_PRESETS]
+        schema = vol.Schema({
+            vol.Required("fints_bank_preset", default="ing"): SelectSelector(
+                SelectSelectorConfig(options=opts, mode=SelectSelectorMode.DROPDOWN)
+            )
+        })
+        return self.async_show_form(step_id="fints_bank_select", data_schema=schema)
+
+    async def async_step_fints_setup(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Handle FinTS 3.0 / HBCI credential setup."""
         errors: dict[str, str] = {}
 
         if user_input is not None:
@@ -115,6 +181,7 @@ class FinTSConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 return self.async_create_entry(
                     title=f"FinTS {bank_code} ({login})",
                     data={
+                        CONF_CONNECTION_TYPE: CONNECTION_TYPE_FINTS,
                         CONF_BANK_CODE: bank_code,
                         CONF_LOGIN: login,
                         CONF_PIN: pin,
@@ -126,19 +193,19 @@ class FinTSConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         schema = vol.Schema(
             {
-                vol.Required(CONF_BANK_CODE): str,
+                vol.Required(CONF_BANK_CODE, default=self._fints_preset_blz): str,
                 vol.Required(CONF_LOGIN): str,
                 vol.Required(CONF_PIN): TextSelector(
                     TextSelectorConfig(type=TextSelectorType.PASSWORD)
                 ),
-                vol.Required(CONF_SERVER): str,
+                vol.Required(CONF_SERVER, default=self._fints_preset_server): str,
                 vol.Optional(CONF_CUSTOMER_ID): str,
                 vol.Optional(CONF_PRODUCT_ID, default=DEFAULT_PRODUCT_ID): str,
             }
         )
 
         return self.async_show_form(
-            step_id="user",
+            step_id="fints_setup",
             data_schema=schema,
             errors=errors,
         )
@@ -232,6 +299,13 @@ class FinTSConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._reauth_entry = self.hass.config_entries.async_get_entry(
             self.context["entry_id"]
         )
+        if (
+            self._reauth_entry is not None
+            and self._reauth_entry.data.get(CONF_CONNECTION_TYPE)
+            == CONNECTION_TYPE_ENABLE_BANKING
+        ):
+            self._eb_data = dict(self._reauth_entry.data)
+            return await self._async_prepare_eb_auth({})
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_confirm(
@@ -311,8 +385,21 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
         """Manage the FinTS options."""
+        hub_coord = self.hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
         if user_input is not None:
-            return self.async_create_entry(title="", data=user_input)
+            updated = dict(user_input)
+            if updated.get(CONF_INFLATION_MODE, DEFAULT_INFLATION_MODE) == "auto":
+                live_rate = await async_fetch_ecb_rate(self.hass, ECB_DE_HICP_URL)
+                if live_rate is not None:
+                    updated[CONF_INFLATION_RATE] = live_rate
+                    if hub_coord is not None:
+                        hub_coord.history_store.data["inflation_cache"] = {
+                            "rate": live_rate,
+                            "fetched_at": datetime.now(UTC).isoformat(),
+                            "source": "ECB (DE HICP)",
+                        }
+                        await hub_coord.history_store.async_save()
+            return self.async_create_entry(title="", data=updated)
 
         current_interval = self._config_entry.options.get(
             CONF_SCAN_INTERVAL,
@@ -386,6 +473,12 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
                 default=max(current_days, 1),
             ): vol.All(vol.Coerce(int), vol.Range(min=1, max=365)),
             vol.Optional(
+                CONF_FETCH_TRANSACTIONS,
+                default=self._config_entry.options.get(
+                    CONF_FETCH_TRANSACTIONS, DEFAULT_FETCH_TRANSACTIONS
+                ),
+            ): bool,
+            vol.Optional(
                 CONF_PRODUCT_ID,
                 default=current_product_id,
             ): str,
@@ -394,46 +487,28 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
                 default=current_tan_medium,
             ): str,
         }
+        opts = self._config_entry.options
         if fints_options:
-            schema_dict[
-                vol.Optional(
-                    CONF_INCLUDED_FINTS_ENTRIES,
-                    default=default_included,
-                )
-            ] = SelectSelector(
-                SelectSelectorConfig(
-                    options=fints_options,
-                    multiple=True,
-                    mode=SelectSelectorMode.DROPDOWN,
-                )
+            schema_dict[vol.Optional(CONF_INCLUDED_FINTS_ENTRIES, default=default_included)] = SelectSelector(
+                SelectSelectorConfig(options=fints_options, multiple=True, mode=SelectSelectorMode.DROPDOWN)
             )
         if tr_entries:
-            schema_dict[
-                vol.Optional(
-                    CONF_DISCOVER_TRADEREPUBLIC,
-                    default=self._config_entry.options.get(
-                        CONF_DISCOVER_TRADEREPUBLIC, True
-                    ),
-                )
-            ] = bool
+            schema_dict[vol.Optional(CONF_DISCOVER_TRADEREPUBLIC, default=opts.get(CONF_DISCOVER_TRADEREPUBLIC, True))] = bool
         if t212_entries:
-            schema_dict[
-                vol.Optional(
-                    CONF_DISCOVER_TRADING212,
-                    default=self._config_entry.options.get(
-                        CONF_DISCOVER_TRADING212, True
-                    ),
-                )
-            ] = bool
+            schema_dict[vol.Optional(CONF_DISCOVER_TRADING212, default=opts.get(CONF_DISCOVER_TRADING212, True))] = bool
 
-        schema_dict[
-            vol.Optional(
-                CONF_INFLATION_MODE,
-                default=self._config_entry.options.get(
-                    CONF_INFLATION_MODE, DEFAULT_INFLATION_MODE
-                ),
-            )
-        ] = SelectSelector(
+        current_inflation_mode = opts.get(CONF_INFLATION_MODE, DEFAULT_INFLATION_MODE)
+        current_inflation_rate = opts.get(CONF_INFLATION_RATE, DEFAULT_INFLATION_RATE)
+        if current_inflation_mode == "auto":
+            live_rate = await async_fetch_ecb_rate(self.hass, ECB_DE_HICP_URL)
+            if live_rate is not None:
+                current_inflation_rate = live_rate
+            elif hub_coord is not None:
+                cached = hub_coord.history_store.data.get("inflation_cache")
+                if isinstance(cached, dict) and "rate" in cached:
+                    current_inflation_rate = float(cached["rate"])
+
+        schema_dict[vol.Optional(CONF_INFLATION_MODE, default=current_inflation_mode)] = SelectSelector(
             SelectSelectorConfig(
                 options=[
                     SelectOptionDict(value="auto", label="Auto (ECB Germany HICP)"),
@@ -442,34 +517,11 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
                 mode=SelectSelectorMode.DROPDOWN,
             )
         )
-        schema_dict[
-            vol.Optional(
-                CONF_INFLATION_RATE,
-                default=self._config_entry.options.get(
-                    CONF_INFLATION_RATE, DEFAULT_INFLATION_RATE
-                ),
-            )
-        ] = vol.All(vol.Coerce(float), vol.Range(min=0.0, max=50.0))
-        schema_dict[
-            vol.Optional(
-                CONF_ENABLE_GRANULAR_ENTITIES,
-                default=self._config_entry.options.get(
-                    CONF_ENABLE_GRANULAR_ENTITIES, False
-                ),
-            )
-        ] = bool
-        schema_dict[
-            vol.Optional(
-                CONF_UI_URL,
-                default=self._config_entry.options.get(CONF_UI_URL, ""),
-            )
-        ] = str
-        schema_dict[
-            vol.Optional(
-                CONF_MARIADB_ENABLED,
-                default=self._config_entry.options.get(CONF_MARIADB_ENABLED, False),
-            )
-        ] = bool
+        schema_dict[vol.Optional(CONF_INFLATION_RATE, default=current_inflation_rate)] = vol.All(
+            vol.Coerce(float), vol.Range(min=0.0, max=50.0)
+        )
+        schema_dict[vol.Optional(CONF_ENABLE_GRANULAR_ENTITIES, default=opts.get(CONF_ENABLE_GRANULAR_ENTITIES, False))] = bool
+        schema_dict[vol.Optional(CONF_MARIADB_ENABLED, default=opts.get(CONF_MARIADB_ENABLED, False))] = bool
         schema_dict[
             vol.Optional(
                 CONF_MARIADB_HOST,

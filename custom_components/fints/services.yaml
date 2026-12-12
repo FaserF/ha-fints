@@ -119,15 +119,24 @@ upsert_manual_account:
           step: 0.01
           mode: box
     account_type:
-      description: Account category (cash, depot, or other).
-      default: "cash"
+      description: Account category (girokonto, tagesgeld, festgeld, verrechnungskonto, cash, depot, or other).
+      default: "girokonto"
       required: false
       selector:
         select:
           options:
+            - girokonto
+            - tagesgeld
+            - festgeld
+            - verrechnungskonto
             - cash
             - depot
             - other
+    interest_rate:
+      description: Optional annual interest rate (%) or 'ecb' to track the ECB Deposit Facility Rate.
+      required: false
+      selector:
+        text: {}
     currency:
       description: Three-letter currency code.
       default: "EUR"
@@ -194,3 +203,21 @@ set_asset_override:
             - stock
             - crypto
             - other
+
+get_statements:
+  description: Return electronic bank statement metadata from FinTS (HKEKA/HKDKA).
+  fields:
+    entry_id:
+      description: Optional FinTS config entry ID.
+      required: false
+      selector:
+        text: {}
+
+get_status_protocol:
+  description: Return FinTS execution status protocol entries (HKPRO).
+  fields:
+    entry_id:
+      description: Optional FinTS config entry ID.
+      required: false
+      selector:
+        text: {}

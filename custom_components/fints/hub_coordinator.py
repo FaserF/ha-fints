@@ -23,7 +23,6 @@ from .const import (
     CONF_MARIADB_PASSWORD,
     CONF_MARIADB_PORT,
     CONF_MARIADB_USER,
-    CONF_UI_URL,
     DEFAULT_INFLATION_MODE,
     DEFAULT_INFLATION_RATE,
     DEFAULT_MARIADB_DATABASE,
@@ -32,7 +31,7 @@ from .const import (
     DEFAULT_MARIADB_USER,
     DOMAIN,
 )
-from .discovery import async_discover_nginx_wealth_ui, discover_external_brokers
+from .discovery import discover_external_brokers
 from .history_store import FinTSHistoryStore
 from .mariadb_sync import async_sync_mariadb
 from .portfolio import compute_portfolio_analytics
@@ -43,11 +42,32 @@ ECB_DE_HICP_URL = (
     "https://data-api.ecb.europa.eu/service/data/ICP/"
     "M.DE.N.000000.4.ANR?lastNObservations=1&format=jsondata"
 )
+ECB_DEPOSIT_RATE_URL = (
+    "https://data-api.ecb.europa.eu/service/data/FM/"
+    "B.U2.EUR.4F.KR.DFR.LEV?lastNObservations=1&format=jsondata"
+)
 INFLATION_CACHE_TTL = timedelta(days=7)
 
 HUB_COORDINATOR_KEY = "_hub_coordinator"
 HUB_ENTITIES_ADDED_KEY = "_hub_entities_added"
 CONF_INCLUDED_FINTS_ENTRIES = "included_fints_entries"
+
+
+async def async_fetch_ecb_rate(hass: HomeAssistant, url: str) -> float | None:
+    """Fetch the latest single observation from an ECB SDMX JSON endpoint."""
+    try:
+        session = async_get_clientsession(hass)
+        async with session.get(url, timeout=10) as resp:
+            if resp.status == 200:
+                payload = await resp.json()
+                series = payload["dataSets"][0]["series"]
+                first_series = next(iter(series.values()))
+                obs = first_series["observations"]
+                latest_key = sorted(obs.keys(), key=int)[-1]
+                return round(float(obs[latest_key][0]), 2)
+    except Exception as err:
+        _LOGGER.debug("Failed to fetch ECB rate from %s: %s", url, err)
+    return None
 
 
 class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
@@ -61,7 +81,6 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             name=f"{DOMAIN}_portfolio_hub",
         )
         self.history_store = FinTSHistoryStore(hass, "portfolio_hub")
-        self.ui_url: str | None = None
 
     def _get_bank_coordinators(self) -> list[tuple[str, Any]]:
         """Return all active per-bank FinTSDataUpdateCoordinator instances."""
@@ -82,6 +101,37 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 return dict(entry.options)
         return {}
 
+    async def _async_get_cached_ecb_rate(
+        self,
+        cache_key: str,
+        url: str,
+        source_label: str,
+        fallback_rate: float,
+    ) -> tuple[float, str]:
+        """Fetch an ECB rate with 7-day history_store cache."""
+        cache = self.history_store.data.get(cache_key)
+        now = datetime.now(UTC)
+        if isinstance(cache, dict) and "rate" in cache and "fetched_at" in cache:
+            try:
+                fetched_at = datetime.fromisoformat(str(cache["fetched_at"]))
+                if now - fetched_at < INFLATION_CACHE_TTL:
+                    return float(cache["rate"]), str(cache.get("source") or f"{source_label} (cached)")
+            except (TypeError, ValueError) as err:
+                _LOGGER.debug("Invalid %s cache timestamp: %s", cache_key, err)
+
+        rate = await async_fetch_ecb_rate(self.hass, url)
+        if rate is not None:
+            self.history_store.data[cache_key] = {
+                "rate": rate,
+                "fetched_at": now.isoformat(),
+                "source": source_label,
+            }
+            return rate, source_label
+
+        if isinstance(cache, dict) and "rate" in cache:
+            return float(cache["rate"]), f"{source_label} (stale cache)"
+        return fallback_rate, "fallback"
+
     async def _async_get_inflation_rate(
         self, options: dict[str, Any]
     ) -> tuple[float, str]:
@@ -90,39 +140,16 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         manual_rate = float(options.get(CONF_INFLATION_RATE, DEFAULT_INFLATION_RATE))
         if mode == "manual":
             return manual_rate, "manual"
+        return await self._async_get_cached_ecb_rate(
+            "inflation_cache", ECB_DE_HICP_URL, "ECB (DE HICP)", manual_rate
+        )
 
-        cache = self.history_store.data.get("inflation_cache")
-        now = datetime.now(UTC)
-        if isinstance(cache, dict) and "rate" in cache and "fetched_at" in cache:
-            try:
-                fetched_at = datetime.fromisoformat(str(cache["fetched_at"]))
-                if now - fetched_at < INFLATION_CACHE_TTL:
-                    return float(cache["rate"]), str(cache.get("source") or "ECB (cached)")
-            except (TypeError, ValueError) as err:
-                _LOGGER.debug("Invalid inflation cache timestamp: %s", err)
-
-        try:
-            session = async_get_clientsession(self.hass)
-            async with session.get(ECB_DE_HICP_URL, timeout=10) as resp:
-                if resp.status == 200:
-                    payload = await resp.json()
-                    series = payload["dataSets"][0]["series"]
-                    first_series = next(iter(series.values()))
-                    obs = first_series["observations"]
-                    latest_key = sorted(obs.keys(), key=int)[-1]
-                    rate = round(float(obs[latest_key][0]), 2)
-                    self.history_store.data["inflation_cache"] = {
-                        "rate": rate,
-                        "fetched_at": now.isoformat(),
-                        "source": "ECB (DE HICP)",
-                    }
-                    return rate, "ECB (DE HICP)"
-        except Exception as err:
-            _LOGGER.debug("Failed to fetch ECB inflation rate, using fallback: %s", err)
-
-        if isinstance(cache, dict) and "rate" in cache:
-            return float(cache["rate"]), "ECB (stale cache)"
-        return manual_rate, "fallback"
+    async def _async_get_ecb_deposit_rate(self) -> float:
+        """Resolve current ECB Deposit Facility Rate (used e.g. for Trade Republic)."""
+        rate, _ = await self._async_get_cached_ecb_rate(
+            "ecb_deposit_cache", ECB_DEPOSIT_RATE_URL, "ECB Deposit Rate", 0.0
+        )
+        return rate
 
     async def async_recompute(self) -> dict[str, Any]:
         """Aggregate all FinTS entries, external brokers, and stored history."""
@@ -175,6 +202,7 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
 
         inflation_rate, inflation_source = await self._async_get_inflation_rate(options)
+        ecb_deposit_rate = await self._async_get_ecb_deposit_rate()
         portfolio = compute_portfolio_analytics(
             fints_accounts=merged_accounts,
             fints_holdings_accounts=merged_holdings,
@@ -182,6 +210,7 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             manual_accounts=self.history_store.data.get("manual_accounts", {}),
             asset_overrides=self.history_store.data.get("asset_overrides", {}),
             inflation_rate=inflation_rate,
+            ecb_deposit_rate=ecb_deposit_rate,
         )
 
         all_txs = self.history_store.get_all_transactions()
@@ -205,29 +234,16 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         await self.history_store.async_save()
 
-        manual_ui_url = str(options.get(CONF_UI_URL) or "").strip()
-        if manual_ui_url:
-            if manual_ui_url.startswith("/"):
-                from homeassistant.helpers.network import NoURLAvailableError, get_url
-
+        dev_reg = dr.async_get(self.hass)
+        devices = dev_reg.async_get_devices(identifiers={(DOMAIN, "portfolio_hub")})
+        for device in devices:
+            if device.configuration_url is not None or device.sw_version is not None:
                 try:
-                    self.ui_url = f"{get_url(self.hass, prefer_external=True).rstrip('/')}{manual_ui_url}"
-                except NoURLAvailableError:
-                    self.ui_url = f"homeassistant://navigate{manual_ui_url}"
-            else:
-                self.ui_url = manual_ui_url
-        else:
-            self.ui_url = await async_discover_nginx_wealth_ui(self.hass)
-
-        if self.ui_url:
-            dev_reg = dr.async_get(self.hass)
-            devices = dev_reg.async_get_devices(identifiers={(DOMAIN, "portfolio_hub")})
-            for device in devices:
-                if device.configuration_url != self.ui_url:
-                    try:
-                        dev_reg.async_update_device(device.id, configuration_url=self.ui_url)
-                    except Exception as err:
-                        _LOGGER.debug("Could not update device configuration_url: %s", err)
+                    dev_reg.async_update_device(
+                        device.id, configuration_url=None, sw_version=None
+                    )
+                except Exception as err:
+                    _LOGGER.debug("Could not clear Hub device metadata: %s", err)
 
         if options.get(CONF_MARIADB_ENABLED, False):
             await async_sync_mariadb(
@@ -254,7 +270,6 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ),
             "snapshots_30d": self.history_store.get_recent_snapshots(30),
             "inflation_source": inflation_source,
-            "ui_url": self.ui_url,
         }
         self.async_set_updated_data(payload)
         return payload

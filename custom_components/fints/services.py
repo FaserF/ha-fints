@@ -15,6 +15,8 @@ from homeassistant.exceptions import HomeAssistantError
 from .const import (
     DOMAIN,
     SERVICE_GET_HOLDINGS,
+    SERVICE_GET_STATEMENTS,
+    SERVICE_GET_STATUS_PROTOCOL,
     SERVICE_GET_TRANSACTIONS,
     SERVICE_IMPORT_TRANSACTIONS,
     SERVICE_SET_ASSET_OVERRIDE,
@@ -69,9 +71,12 @@ UPSERT_MANUAL_ACCOUNT_SCHEMA = vol.Schema(
         vol.Required("account_id"): cv.string,
         vol.Required("name"): cv.string,
         vol.Required("balance"): vol.Coerce(float),
-        vol.Optional("account_type", default="cash"): vol.In(["cash", "depot", "other"]),
+        vol.Optional("account_type", default="girokonto"): vol.In(
+            ["cash", "girokonto", "tagesgeld", "festgeld", "verrechnungskonto", "depot", "other"]
+        ),
         vol.Optional("currency", default="EUR"): cv.string,
         vol.Optional("iban", default=""): cv.string,
+        vol.Optional("interest_rate"): vol.Any(vol.Coerce(float), cv.string),
         vol.Optional("entry_id"): cv.string,
     }
 )
@@ -177,11 +182,25 @@ async def async_setup_services(hass: HomeAssistant) -> None:
                 f"No FinTS account matching IBAN '{iban}' found in active configurations."
             )
 
-        transactions = await target_coordinator.client.async_get_transactions(
-            iban=iban,
-            start_date=start_date,
-            end_date=end_date,
-        )
+        if hasattr(target_coordinator.client, "session_id"):
+            acc_meta = (target_coordinator.data or {}).get("accounts", {}).get(iban, {})
+            uid = str(acc_meta.get("account_number") or iban)
+            from datetime import timedelta
+
+            d_to = end_date or date.today()
+            d_from = start_date or (d_to - timedelta(days=30))
+            transactions = await target_coordinator.client.async_get_transactions(
+                uid,
+                d_from,
+                d_to,
+                call.data.get("status"),
+            )
+        else:
+            transactions = await target_coordinator.client.async_get_transactions(
+                iban=iban,
+                start_date=start_date,
+                end_date=end_date,
+            )
 
         return {
             "iban": iban,
@@ -274,6 +293,7 @@ async def async_setup_services(hass: HomeAssistant) -> None:
             account_type=call.data["account_type"],
             currency=call.data["currency"],
             iban=call.data["iban"],
+            interest_rate=call.data.get("interest_rate"),
         )
         await hub.async_recompute()
 
@@ -300,11 +320,41 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         )
         await hub.async_recompute()
 
+    async def async_handle_get_statements(call: ServiceCall) -> dict[str, Any]:
+        """Return cached/fetched bank statement metadata."""
+        coord = _resolve_coordinator(hass, call.data.get("entry_id"))
+        data = coord.data or {}
+        return {
+            "statements_count": data.get("statements_count", 0),
+            "latest_statement_date": data.get("latest_statement_date"),
+            "statements": data.get("statements", []),
+        }
+
+    async def async_handle_get_status_protocol(call: ServiceCall) -> dict[str, Any]:
+        """Return FinTS execution status protocol entries."""
+        coord = _resolve_coordinator(hass, call.data.get("entry_id"))
+        data = coord.data or {}
+        return {"status_protocol": data.get("status_protocol", [])}
+
     hass.services.async_register(
         DOMAIN,
         SERVICE_GET_HOLDINGS,
         async_handle_get_holdings,
         schema=GET_HOLDINGS_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_GET_STATEMENTS,
+        async_handle_get_statements,
+        schema=SYNC_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_GET_STATUS_PROTOCOL,
+        async_handle_get_status_protocol,
+        schema=SYNC_SCHEMA,
         supports_response=SupportsResponse.OPTIONAL,
     )
     hass.services.async_register(
@@ -347,6 +397,8 @@ async def async_unload_services(hass: HomeAssistant) -> None:
             SERVICE_SYNC,
             SERVICE_GET_TRANSACTIONS,
             SERVICE_GET_HOLDINGS,
+            SERVICE_GET_STATEMENTS,
+            SERVICE_GET_STATUS_PROTOCOL,
             SERVICE_IMPORT_TRANSACTIONS,
             SERVICE_UPSERT_MANUAL_ACCOUNT,
             SERVICE_SET_CATEGORY_RULE,

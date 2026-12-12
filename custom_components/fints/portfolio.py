@@ -117,6 +117,75 @@ def _normalize_fints_holdings(
     return positions
 
 
+CASH_ACCOUNT_TYPES = ("girokonto", "tagesgeld", "festgeld", "verrechnungskonto")
+
+_FESTGELD_KEYWORDS = ("festgeld", "term deposit", "fixed deposit", "laufzeit")
+_TAGESGELD_KEYWORDS = (
+    "tagesgeld",
+    "extra-konto",
+    "extra konto",
+    "sparkonto",
+    "zinskonto",
+    "savings",
+    "call money",
+)
+_VERRECHNUNGSKONTO_KEYWORDS = (
+    "verrechnungskonto",
+    "verr.kto",
+    "cashkonto",
+    "trade republic",
+    "trading 212",
+    "trading212",
+    "clearing",
+)
+
+
+_GIROKONTO_KEYWORDS = ("girokonto", "giro", "checking")
+
+
+def classify_cash_account_type(
+    name: str,
+    bank_name: str = "",
+    explicit_type: str = "",
+) -> str:
+    """Classify a liquid/cash account into girokonto, tagesgeld, festgeld, or verrechnungskonto."""
+    norm_explicit = str(explicit_type or "").strip().lower()
+    if norm_explicit in CASH_ACCOUNT_TYPES:
+        return norm_explicit
+    haystack = f"{name} {bank_name}".lower()
+    if any(kw in haystack for kw in _FESTGELD_KEYWORDS):
+        return "festgeld"
+    if any(kw in haystack for kw in _TAGESGELD_KEYWORDS):
+        return "tagesgeld"
+    if "ing" in haystack and "verrechnung" in haystack:
+        return "tagesgeld"
+    if any(kw in haystack for kw in _GIROKONTO_KEYWORDS):
+        return "girokonto"
+    if any(kw in haystack for kw in _VERRECHNUNGSKONTO_KEYWORDS):
+        return "verrechnungskonto"
+    return "girokonto"
+
+
+def resolve_account_interest_rate(
+    name: str,
+    bank_name: str = "",
+    explicit_rate: float | str | None = None,
+    ecb_deposit_rate: float = 0.0,
+) -> tuple[float, str]:
+    """Resolve annual interest rate (%) and source for an account."""
+    if isinstance(explicit_rate, str) and explicit_rate.strip().lower() == "ecb":
+        return round(float(ecb_deposit_rate), 2), "ECB Deposit Rate"
+    if explicit_rate is not None and str(explicit_rate).strip() != "":
+        try:
+            return round(float(explicit_rate), 2), "configured"
+        except (TypeError, ValueError):
+            pass
+    haystack = f"{name} {bank_name}".lower()
+    if "trade republic" in haystack:
+        return round(float(ecb_deposit_rate), 2), "ECB Deposit Rate (Trade Republic)"
+    return 0.0, "none"
+
+
 def _top_and_flop(
     positions: list[dict[str, Any]],
 ) -> tuple[dict[str, Any] | None, dict[str, Any] | None, list[dict[str, Any]], list[dict[str, Any]]]:
@@ -140,27 +209,52 @@ def compute_portfolio_analytics(
     manual_accounts: dict[str, dict[str, Any]],
     asset_overrides: dict[str, str] | None = None,
     inflation_rate: float = 2.2,
+    ecb_deposit_rate: float = 0.0,
 ) -> dict[str, Any]:
-    """Aggregate cash, depots, asset classes, and Top/Flop movers across all sources."""
+    """Aggregate cash, depots, asset classes, interest, and Top/Flop movers across all sources."""
     fints_cash = sum(float(a.get("balance") or 0.0) for a in fints_accounts.values())
     fints_depot = sum(float(d.get("total_value") or 0.0) for d in fints_holdings_accounts.values())
 
-    cash_accounts: list[dict[str, Any]] = [
-        {
-            "name": str(a.get("product_name") or a.get("iban") or key),
-            "broker": str(a.get("bank_name") or "FinTS"),
-            "balance": round(float(a.get("balance") or 0.0), 2),
-            "currency": str(a.get("currency") or "EUR"),
-        }
-        for key, a in fints_accounts.items()
-    ]
+    cash_accounts: list[dict[str, Any]] = []
+    for key, a in fints_accounts.items():
+        acc_name = str(a.get("product_name") or a.get("iban") or key)
+        bank_name = str(a.get("bank_name") or "FinTS")
+        bal = round(float(a.get("balance") or 0.0), 2)
+        cat = classify_cash_account_type(acc_name, bank_name, str(a.get("account_type") or ""))
+        rate, rate_src = resolve_account_interest_rate(
+            acc_name, bank_name, a.get("interest_rate"), ecb_deposit_rate
+        )
+        cash_accounts.append(
+            {
+                "name": acc_name,
+                "broker": bank_name,
+                "account_category": cat,
+                "balance": bal,
+                "interest_rate": rate,
+                "interest_source": rate_src,
+                "annual_interest": round(bal * (rate / 100.0), 2),
+                "currency": str(a.get("currency") or "EUR"),
+            }
+        )
+
     for ext_acc in external_data.get("accounts", []):
         if ext_acc.get("type") == "cash":
+            acc_name = str(ext_acc.get("name") or "External Cash")
+            broker = str(ext_acc.get("broker") or "External")
+            bal = round(float(ext_acc.get("balance") or 0.0), 2)
+            cat = classify_cash_account_type(acc_name, broker, str(ext_acc.get("account_category") or ""))
+            rate, rate_src = resolve_account_interest_rate(
+                acc_name, broker, ext_acc.get("interest_rate"), ecb_deposit_rate
+            )
             cash_accounts.append(
                 {
-                    "name": str(ext_acc.get("name") or "External Cash"),
-                    "broker": str(ext_acc.get("broker") or "External"),
-                    "balance": round(float(ext_acc.get("balance") or 0.0), 2),
+                    "name": acc_name,
+                    "broker": broker,
+                    "account_category": cat,
+                    "balance": bal,
+                    "interest_rate": rate,
+                    "interest_source": rate_src,
+                    "annual_interest": round(bal * (rate / 100.0), 2),
                     "currency": str(ext_acc.get("currency") or "EUR"),
                 }
             )
@@ -174,13 +268,22 @@ def compute_portfolio_analytics(
         acc_type = str(acc.get("type") or "cash").lower()
         if acc_type == "depot":
             manual_depot += bal
-        elif acc_type == "cash":
+        elif acc_type == "cash" or acc_type in CASH_ACCOUNT_TYPES:
             manual_cash += bal
+            acc_name = str(acc.get("name") or acc.get("id") or "Manual")
+            cat = classify_cash_account_type(acc_name, "Manual", acc_type)
+            rate, rate_src = resolve_account_interest_rate(
+                acc_name, "Manual", acc.get("interest_rate"), ecb_deposit_rate
+            )
             cash_accounts.append(
                 {
-                    "name": str(acc.get("name") or acc.get("id") or "Manual"),
+                    "name": acc_name,
                     "broker": "Manual",
+                    "account_category": cat,
                     "balance": round(bal, 2),
+                    "interest_rate": rate,
+                    "interest_source": rate_src,
+                    "annual_interest": round(bal * (rate / 100.0), 2),
                     "currency": str(acc.get("currency") or "EUR"),
                 }
             )
@@ -214,6 +317,16 @@ def compute_portfolio_analytics(
     net_worth = total_cash + total_depot + manual_other
     inflation_adj = net_worth / (1.0 + max(inflation_rate, 0.0) / 100.0)
 
+    by_cash_category: dict[str, float] = defaultdict(float)
+    expected_annual_interest = 0.0
+    for ca in cash_accounts:
+        by_cash_category[str(ca.get("account_category") or "girokonto")] += float(ca.get("balance") or 0.0)
+        expected_annual_interest += float(ca.get("annual_interest") or 0.0)
+
+    expected_monthly_interest = expected_annual_interest / 12.0
+    weighted_cash_rate = (expected_annual_interest / total_cash * 100.0) if total_cash > 0 else 0.0
+    real_cash_yield = weighted_cash_rate - inflation_rate
+
     top_stock, flop_stock, top_5_stocks, flop_5_stocks = _top_and_flop(by_class["stock"])
     top_etf, flop_etf, top_5_etfs, flop_5_etfs = _top_and_flop(by_class["etf"])
     top_crypto, flop_crypto, top_5_crypto, flop_5_crypto = _top_and_flop(by_class["crypto"])
@@ -226,6 +339,15 @@ def compute_portfolio_analytics(
         "inflation_adjusted_net_worth": round(inflation_adj, 2),
         "inflation_rate": round(inflation_rate, 2),
         "total_cash": round(total_cash, 2),
+        "girokonto_total": round(by_cash_category["girokonto"], 2),
+        "tagesgeld_total": round(by_cash_category["tagesgeld"], 2),
+        "festgeld_total": round(by_cash_category["festgeld"], 2),
+        "verrechnungskonto_total": round(by_cash_category["verrechnungskonto"], 2),
+        "ecb_deposit_rate": round(ecb_deposit_rate, 2),
+        "expected_annual_interest": round(expected_annual_interest, 2),
+        "expected_monthly_interest": round(expected_monthly_interest, 2),
+        "weighted_cash_interest_rate": round(weighted_cash_rate, 2),
+        "real_cash_yield_percent": round(real_cash_yield, 2),
         "cash_accounts": cash_accounts,
         "total_depot": round(total_depot, 2),
         "total_invested": round(total_invested, 2),

@@ -228,12 +228,13 @@ class FinTSHistoryStore:
         account_id: str,
         name: str,
         balance: float,
-        account_type: str = "cash",
+        account_type: str = "girokonto",
         currency: str = "EUR",
         iban: str = "",
+        interest_rate: float | str | None = None,
     ) -> None:
-        """Create or update a manual/external account (e.g., Revolut, Cash, Loan)."""
-        self.data["manual_accounts"][account_id] = {
+        """Create or update a manual/external account (e.g., Revolut, Tagesgeld, Loan)."""
+        entry: dict[str, Any] = {
             "id": account_id,
             "name": name,
             "balance": round(float(balance), 2),
@@ -242,6 +243,9 @@ class FinTSHistoryStore:
             "iban": iban.replace(" ", "").upper(),
             "updated_at": datetime.now(UTC).isoformat(),
         }
+        if interest_rate is not None and str(interest_rate).strip() != "":
+            entry["interest_rate"] = interest_rate
+        self.data["manual_accounts"][account_id] = entry
 
     def set_category_rule(self, pattern: str, category: str) -> None:
         """Add or update a transaction categorization rule."""

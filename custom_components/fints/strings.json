@@ -2,15 +2,55 @@
   "config": {
     "step": {
       "user": {
-        "title": "FinTS Banking Setup",
-        "description": "Enter your bank credentials and FinTS server URL.",
+        "title": "Select Banking Protocol",
+        "description": "Choose how to connect your bank:\n- **FinTS 3.0 / HBCI**: Direct connection for traditional German/Austrian banks (ING, DKB, Sparkasse, Volksbank, Commerzbank).\n- **PSD2 / Open Banking (Enable Banking)**: OAuth connection for neobanks & European banks (Revolut, N26, C24, Wise, Openbank).\n\nSetup guide: [ha-fints Documentation](https://github.com/FaserF/ha-fints#%EF%B8%8F-configuration)",
         "data": {
-          "bank_code": "Bank Code (BLZ)",
-          "login": "Login / Username",
-          "pin": "PIN / Online Banking Password",
-          "server": "FinTS Server URL",
-          "customer_id": "Customer ID (Optional)",
-          "product_id": "FinTS Product ID (Optional)"
+          "connection_type": "Connection Type"
+        }
+      },
+      "fints_bank_select": {
+        "title": "Select Your FinTS Bank",
+        "description": "Pick your bank from the list to pre-fill BLZ & FinTS Server URL automatically, or choose **Manual / Other Bank**. For regional Sparkassen/Volksbanken, see [Official ZKA/FinTS Bank Lookup](https://www.hbci-zka.de/institute/institut_auswahl.htm).",
+        "data": {
+          "fints_bank_preset": "Bank / Institution"
+        }
+      },
+      "fints_setup": {
+        "title": "FinTS 3.0 / HBCI Setup",
+        "description": "Enter your online banking credentials. Need help finding your BLZ or FinTS Server URL?\n- [Supported Banks & Server URLs](https://github.com/FaserF/ha-fints#-supported-banks)\n- [Official ZKA/FinTS Bank Lookup](https://www.hbci-zka.de/institute/institut_auswahl.htm)\n\n**Tips:** Use your Online Banking Login / Legitimations-ID / VR-NetKey (usually **not** your IBAN). Leave **Customer ID** empty unless required by your bank, and keep the pre-filled **Product ID**.",
+        "data": {
+          "bank_code": "Bank Code / BLZ (8 digits, e.g. 50010517 for ING)",
+          "login": "Online Banking Login / Username (or Legitimations-ID)",
+          "pin": "Online Banking PIN / Password",
+          "server": "FinTS Server URL (https://...)",
+          "customer_id": "Customer ID / Kunden-ID (Optional — leave empty if unsure)",
+          "product_id": "FinTS Product ID (Pre-filled — leave default)"
+        }
+      },
+      "eb_credentials": {
+        "title": "PSD2 / Enable Banking Setup",
+        "description": "1. Sign up at [Enable Banking Control Panel](https://enablebanking.com/cp/applications), create an API application with Redirect URL `https://enablebanking.com/`, and download the `<app_id>.pem` key file.\n2. Upload the `.pem` file below — the Application ID is auto-detected from the filename (and existing keys are reused for additional banks).\n\nStep-by-step guide: [SurfHost/ha-enablebanking Setup](https://github.com/SurfHost/ha-enablebanking#setup).",
+        "data": {
+          "eb_key_file": "Upload Enable Banking Private Key (.pem)",
+          "eb_app_id": "Application ID (auto-filled from filename / existing entry)",
+          "eb_private_key": "Or paste RSA Private Key (PEM) manually",
+          "eb_country": "Country Code (e.g. DE)",
+          "eb_redirect_url": "Redirect URL (default: https://enablebanking.com/)"
+        }
+      },
+      "eb_select_bank": {
+        "title": "Select PSD2 Bank (ASPSP)",
+        "description": "Choose your bank and account type from the supported Enable Banking institutions.",
+        "data": {
+          "eb_aspsp_name": "Bank / Institution",
+          "eb_psu_type": "Account Type (Personal / Business)"
+        }
+      },
+      "eb_authorize": {
+        "title": "Authorize Bank Access ({aspsp})",
+        "description": "1. Click **[Open {aspsp} Authorization]({auth_url})** and approve access.\n2. Copy the full `https://enablebanking.com/?code=...` URL (or `code` value) and paste it below.\n*(Leave empty and submit to generate a fresh link if expired.)*",
+        "data": {
+          "auth_code": "Authorization Code or Full Callback URL"
         }
       },
       "reauth_confirm": {
@@ -22,8 +62,10 @@
       }
     },
     "error": {
-      "cannot_connect": "Failed to connect to the FinTS server. Please verify the URL and network connection.",
-      "invalid_auth": "Invalid bank credentials or PIN rejected by the bank.",
+      "cannot_connect": "Failed to connect to the banking server. Please verify the URL and network connection.",
+      "invalid_auth": "Invalid credentials or authorization rejected by the bank.",
+      "invalid_key": "Invalid RSA private key (.pem). Please upload a valid unencrypted PEM file from Enable Banking.",
+      "missing_app_id": "Application ID is required (rename the file to `<uuid>.pem` or enter it manually).",
       "unknown": "An unexpected error occurred. Please check the logs."
     },
     "abort": {
@@ -41,6 +83,7 @@
         "data": {
           "scan_interval": "Update Interval in seconds (minimum 1800s / 30m)",
           "transaction_days": "Days of transaction history to fetch (default 30)",
+          "fetch_transactions": "Fetch account transactions (disabled by default)",
           "product_id": "Custom FinTS Product ID",
           "tan_medium": "Selected TAN Medium / Mobile phone name",
           "included_fints_entries": "FinTS accounts included in Wealth & Portfolio Hub",
@@ -49,8 +92,7 @@
           "inflation_mode": "Inflation rate source",
           "inflation_rate": "Manual / fallback annual inflation rate (%)",
           "enable_granular_entities": "Create per-position entities (disabled by default)",
-          "ui_url": "Optional manual Web UI URL (leave empty for NGINX addon auto-discovery)",
-          "mariadb_enabled": "Enable MariaDB persistence sync (core_mariadb)",
+          "mariadb_enabled": "Enable MariaDB persistence sync (optional, core_mariadb)",
           "mariadb_host": "MariaDB host",
           "mariadb_port": "MariaDB port",
           "mariadb_database": "MariaDB database",

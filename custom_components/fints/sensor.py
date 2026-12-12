@@ -23,9 +23,7 @@ from .const import (
     ATTR_ACCOUNT,
     ATTR_ACCOUNT_NUMBER,
     ATTR_ACCOUNT_TYPE,
-    ATTR_ACTIVE_TAN_MECHANISM,
     ATTR_APPLICANT_NAME,
-    ATTR_AVAILABLE_TAN_MECHANISMS,
     ATTR_BALANCE_DATE,
     ATTR_BANK,
     ATTR_BANK_CODE,
@@ -116,8 +114,6 @@ async def async_setup_entry(
         FinTSTotalBalanceSensor(coordinator, entry, version),
         FinTSTotalHoldingsSensor(coordinator, entry, version),
         FinTSNetWorthSensor(coordinator, entry, version),
-        FinTSBankNameSensor(coordinator, entry, version),
-        FinTSActiveTanMechanismSensor(coordinator, entry, version),
     ]
 
     # Add balance account sensors
@@ -299,93 +295,6 @@ class FinTSNetWorthSensor(CoordinatorEntity[FinTSDataUpdateCoordinator], SensorE
             ATTR_TOTAL_BALANCE: self.coordinator.data.get("total_balance", 0.0),
             ATTR_TOTAL_HOLDINGS: self.coordinator.data.get("total_holdings", 0.0),
             ATTR_BANK_NAME: self.coordinator.data.get("bank_name"),
-        }
-
-
-class FinTSBankNameSensor(CoordinatorEntity[FinTSDataUpdateCoordinator], SensorEntity):
-    """Sensor displaying the official bank name and routing identifier."""
-
-    _attr_icon = "mdi:bank-outline"
-
-    def __init__(
-        self,
-        coordinator: FinTSDataUpdateCoordinator,
-        entry: ConfigEntry,
-        version: str,
-    ) -> None:
-        """Initialize bank name sensor."""
-        super().__init__(coordinator)
-        self.entry = entry
-        self._attr_unique_id = f"{entry.entry_id}_bank_name"
-        self._attr_name = "Bank Name"
-        self._attr_device_info = get_bank_device_info(entry, version)
-
-    @property
-    def available(self) -> bool:
-        """Return True if coordinator has data."""
-        return self.coordinator.data is not None
-
-    @property
-    def native_value(self) -> str:
-        """Return bank name."""
-        if not self.coordinator.data:
-            return "Unknown"
-        return str(self.coordinator.data.get("bank_name", "Unknown"))
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Return routing parameters."""
-        if not self.coordinator.data:
-            return {}
-        return {
-            ATTR_BANK_CODE: self.coordinator.data.get("bank_code"),
-            ATTR_ACTIVE_TAN_MECHANISM: (
-                self.coordinator.data.get("auth", {}).get("current_tan_mechanism")
-            ),
-        }
-
-
-class FinTSActiveTanMechanismSensor(
-    CoordinatorEntity[FinTSDataUpdateCoordinator], SensorEntity
-):
-    """Sensor tracking the currently active 2FA / TAN mechanism."""
-
-    _attr_icon = "mdi:shield-key"
-
-    def __init__(
-        self,
-        coordinator: FinTSDataUpdateCoordinator,
-        entry: ConfigEntry,
-        version: str,
-    ) -> None:
-        """Initialize active TAN sensor."""
-        super().__init__(coordinator)
-        self.entry = entry
-        self._attr_unique_id = f"{entry.entry_id}_active_tan"
-        self._attr_name = "Active TAN Method"
-        self._attr_device_info = get_bank_device_info(entry, version)
-
-    @property
-    def available(self) -> bool:
-        """Return True if coordinator has data."""
-        return self.coordinator.data is not None
-
-    @property
-    def native_value(self) -> str:
-        """Return current TAN mechanism."""
-        if not self.coordinator.data:
-            return "None"
-        auth = self.coordinator.data.get("auth", {})
-        return str(auth.get("current_tan_mechanism", "None"))
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Return available mechanisms list."""
-        if not self.coordinator.data:
-            return {}
-        auth = self.coordinator.data.get("auth", {})
-        return {
-            ATTR_AVAILABLE_TAN_MECHANISMS: auth.get("tan_mechanisms", []),
         }
 
 

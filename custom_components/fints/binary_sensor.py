@@ -13,7 +13,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import ATTR_BANK_CODE, ATTR_LAST_UPDATE, DOMAIN
+from .const import ATTR_BANK_CODE, ATTR_BANK_NAME, ATTR_LAST_UPDATE, DOMAIN
 from .coordinator import FinTSDataUpdateCoordinator
 from .helpers import get_bank_device_info, get_integration_version
 
@@ -27,18 +27,13 @@ async def async_setup_entry(
     coordinator: FinTSDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
     version = get_integration_version(hass)
 
-    async_add_entities(
-        [
-            FinTSConnectionBinarySensor(coordinator, entry, version),
-            FinTSTanRequiredBinarySensor(coordinator, entry, version),
-        ]
-    )
+    async_add_entities([FinTSConnectionBinarySensor(coordinator, entry, version)])
 
 
 class FinTSConnectionBinarySensor(
     CoordinatorEntity[FinTSDataUpdateCoordinator], BinarySensorEntity
 ):
-    """Binary sensor representing overall bank connectivity."""
+    """Binary sensor representing overall bank connectivity and status."""
 
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
     _attr_icon = "mdi:bank-check"
@@ -72,57 +67,34 @@ class FinTSConnectionBinarySensor(
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Return extra state attributes."""
+        """Return consolidated bank connection, bank name, and TAN attributes."""
         if not self.coordinator.data:
             return {}
+        data = self.coordinator.data
+        tan_required = bool(data.get("tan_required", False))
+        auth = data.get("auth", {})
         return {
-            ATTR_BANK_CODE: self.coordinator.data.get("bank_code"),
+            "connection_type": data.get("connection_type", "fints"),
+            ATTR_BANK_NAME: data.get("bank_name"),
+            ATTR_BANK_CODE: data.get("bank_code"),
+            "active_tan_method": auth.get("current_tan_mechanism", "None"),
+            "available_tan_mechanisms": auth.get("tan_mechanisms", []),
+            "tan_challenge_required": tan_required,
+            "tan_action_required": (
+                "Authenticate via your bank's push app or generate TAN to resume automatic updates"
+                if tan_required
+                else "None"
+            ),
+            "bank_info": data.get("bank_info"),
+            "communication_endpoints": data.get("communication_endpoints"),
+            "statements_count": data.get("statements_count", 0),
+            "latest_statement_date": data.get("latest_statement_date"),
+            "status_protocol": data.get("status_protocol", []),
+            "psd2_consent_valid_until": data.get("psd2_consent_valid_until"),
+            "psd2_days_remaining": data.get("psd2_days_remaining"),
             ATTR_LAST_UPDATE: (
                 self.coordinator.last_update.isoformat()
                 if self.coordinator.last_update
                 else None
             ),
-        }
-
-
-class FinTSTanRequiredBinarySensor(
-    CoordinatorEntity[FinTSDataUpdateCoordinator], BinarySensorEntity
-):
-    """Binary sensor indicating whether 2FA / SCA TAN approval is pending."""
-
-    _attr_device_class = BinarySensorDeviceClass.PROBLEM
-    _attr_icon = "mdi:security"
-
-    def __init__(
-        self,
-        coordinator: FinTSDataUpdateCoordinator,
-        entry: ConfigEntry,
-        version: str,
-    ) -> None:
-        """Initialize the TAN required sensor."""
-        super().__init__(coordinator)
-        self.entry = entry
-        self._attr_unique_id = f"{entry.entry_id}_tan_required"
-        self._attr_name = "TAN Challenge Required"
-        self._attr_device_info = get_bank_device_info(entry, version)
-
-    @property
-    def available(self) -> bool:
-        """Return True if coordinator has data."""
-        return self.coordinator.data is not None
-
-    @property
-    def is_on(self) -> bool:
-        """Return True if bank requested a two-step TAN authentication."""
-        if not self.coordinator.data:
-            return False
-        return bool(self.coordinator.data.get("tan_required", False))
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Return extra state attributes."""
-        return {
-            "action_required": "Authenticate via your bank's push app or generate TAN to resume automatic updates"
-            if self.is_on
-            else "None"
         }

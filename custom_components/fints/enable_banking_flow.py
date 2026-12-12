@@ -1,0 +1,297 @@
+"""Enable Banking (PSD2 / Open Banking) config flow steps."""
+
+from __future__ import annotations
+
+import logging
+import re
+import secrets
+from typing import Any
+from urllib.parse import parse_qs, urlparse
+
+import voluptuous as vol
+from cryptography.hazmat.primitives.serialization import load_pem_private_key
+from homeassistant import config_entries
+from homeassistant.components.file_upload import process_uploaded_file
+from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.selector import (
+    FileSelector,
+    FileSelectorConfig,
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
+)
+from homeassistant.helpers.update_coordinator import UpdateFailed
+
+from .const import (
+    CONF_CONNECTION_TYPE,
+    CONF_EB_APP_ID,
+    CONF_EB_ASPSP_NAME,
+    CONF_EB_COUNTRY,
+    CONF_EB_PRIVATE_KEY,
+    CONF_EB_REDIRECT_URL,
+    CONF_EB_SESSION_ID,
+    CONF_EB_VALID_UNTIL,
+    CONNECTION_TYPE_ENABLE_BANKING,
+    DOMAIN,
+)
+from .enable_banking import EnableBankingClient
+
+_LOGGER = logging.getLogger(__name__)
+DEFAULT_EB_REDIRECT_URL = "https://enablebanking.com/"
+_UUID_RE = re.compile(
+    r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})",
+    re.IGNORECASE,
+)
+
+
+def _extract_auth_code(raw_input: str) -> str:
+    """Extract OAuth authorization code from raw code or full callback URL."""
+    val = raw_input.strip()
+    if "code=" in val:
+        parsed = urlparse(val)
+        qs = parse_qs(parsed.query)
+        if qs.get("code"):
+            return qs["code"][0]
+    return val
+
+
+def _extract_app_id_from_filename(filename: str) -> str:
+    """Extract Enable Banking UUID Application ID from an uploaded `<uuid>.pem` filename."""
+    match = _UUID_RE.search(filename or "")
+    return match.group(1) if match else ""
+
+
+def _validate_pem_private_key(pem_text: str) -> bool:
+    """Return True if pem_text is a valid unencrypted RSA/EC PEM private key."""
+    try:
+        load_pem_private_key(pem_text.strip().encode("utf-8"), password=None)
+        return True
+    except (ValueError, TypeError):
+        return False
+
+
+class EnableBankingFlowMixin:
+    """Mixin providing Enable Banking PSD2 OAuth steps for FinTSConfigFlow."""
+
+    hass: Any
+    _reauth_entry: config_entries.ConfigEntry | None
+    _eb_data: dict[str, Any]
+    _eb_aspsps: list[dict[str, Any]]
+    _eb_auth_url: str
+
+    def _existing_eb_entry(self) -> config_entries.ConfigEntry | None:
+        for entry in self.hass.config_entries.async_entries(DOMAIN):
+            if entry.data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_ENABLE_BANKING:
+                return entry
+        return None
+
+    async def async_step_eb_credentials(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Collect Enable Banking `.pem` file (or PEM text) & auto-fill Application ID."""
+        errors: dict[str, str] = {}
+        existing = self._existing_eb_entry()
+
+        if user_input is not None:
+            app_id = str(user_input.get(CONF_EB_APP_ID) or "").strip()
+            priv_key = str(user_input.get(CONF_EB_PRIVATE_KEY) or "").strip()
+            uploaded_id = user_input.get("eb_key_file")
+
+            if uploaded_id:
+                with process_uploaded_file(self.hass, str(uploaded_id)) as fpath:
+                    priv_key = fpath.read_text(encoding="utf-8").strip()
+                    if not app_id:
+                        app_id = _extract_app_id_from_filename(fpath.name)
+            elif not priv_key and existing is not None:
+                # Reuse stored private key without ever sending it back to the browser
+                priv_key = str(existing.data.get(CONF_EB_PRIVATE_KEY) or "")
+
+            country = str(user_input.get(CONF_EB_COUNTRY, "DE")).strip().upper()
+            redirect_url = str(
+                user_input.get(CONF_EB_REDIRECT_URL) or DEFAULT_EB_REDIRECT_URL
+            ).strip()
+
+            if not priv_key or not _validate_pem_private_key(priv_key):
+                errors["base"] = "invalid_key"
+            elif not app_id:
+                errors["base"] = "missing_app_id"
+            else:
+                probe = EnableBankingClient(
+                    hass=self.hass,
+                    app_id=app_id,
+                    private_key_pem=priv_key,
+                    aspsp_name="",
+                    country=country,
+                )
+                try:
+                    aspsps = await probe.async_get_aspsps(country)
+                except ConfigEntryAuthFailed:
+                    errors["base"] = "invalid_auth"
+                except UpdateFailed:
+                    errors["base"] = "cannot_connect"
+                except Exception:
+                    _LOGGER.exception("Enable Banking ASPSP discovery failed")
+                    errors["base"] = "unknown"
+                else:
+                    self._eb_data = {
+                        CONF_CONNECTION_TYPE: CONNECTION_TYPE_ENABLE_BANKING,
+                        CONF_EB_APP_ID: app_id,
+                        CONF_EB_PRIVATE_KEY: priv_key,
+                        CONF_EB_COUNTRY: country,
+                        CONF_EB_REDIRECT_URL: redirect_url,
+                    }
+                    self._eb_aspsps = aspsps
+                    return await self.async_step_eb_select_bank()
+
+        default_app_id = existing.data.get(CONF_EB_APP_ID, "") if existing else ""
+        default_country = existing.data.get(CONF_EB_COUNTRY, "DE") if existing else "DE"
+        default_redirect = (
+            existing.data.get(CONF_EB_REDIRECT_URL, DEFAULT_EB_REDIRECT_URL)
+            if existing
+            else DEFAULT_EB_REDIRECT_URL
+        )
+
+        schema = vol.Schema(
+            {
+                vol.Optional("eb_key_file"): FileSelector(
+                    FileSelectorConfig(accept=".pem,.key,application/x-pem-file")
+                ),
+                vol.Optional(CONF_EB_APP_ID, default=default_app_id): str,
+                vol.Optional(CONF_EB_PRIVATE_KEY): TextSelector(
+                    TextSelectorConfig(multiline=True, type=TextSelectorType.TEXT)
+                ),
+                vol.Optional(CONF_EB_COUNTRY, default=default_country): str,
+                vol.Optional(CONF_EB_REDIRECT_URL, default=default_redirect): str,
+            }
+        )
+        return self.async_show_form(
+            step_id="eb_credentials", data_schema=schema, errors=errors
+        )
+
+    async def async_step_eb_select_bank(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Pick an ASPSP bank and account type (personal/business)."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            self._eb_data[CONF_EB_ASPSP_NAME] = str(user_input[CONF_EB_ASPSP_NAME]).strip()
+            self._eb_data["eb_psu_type"] = str(user_input.get("eb_psu_type") or "personal")
+            return await self._async_prepare_eb_auth(errors)
+
+        options = [
+            SelectOptionDict(value=str(a["name"]), label=str(a["name"]))
+            for a in sorted(self._eb_aspsps, key=lambda x: str(x["name"]))
+        ]
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_EB_ASPSP_NAME): SelectSelector(
+                    SelectSelectorConfig(
+                        options=options, mode=SelectSelectorMode.DROPDOWN
+                    )
+                ),
+                vol.Optional("eb_psu_type", default="personal"): SelectSelector(
+                    SelectSelectorConfig(
+                        options=[
+                            SelectOptionDict(value="personal", label="Personal Account"),
+                            SelectOptionDict(value="business", label="Business Account"),
+                        ],
+                        mode=SelectSelectorMode.DROPDOWN,
+                    )
+                ),
+            }
+        )
+        return self.async_show_form(
+            step_id="eb_select_bank", data_schema=schema, errors=errors
+        )
+
+    async def _async_prepare_eb_auth(
+        self, errors: dict[str, str]
+    ) -> config_entries.ConfigFlowResult:
+        client = EnableBankingClient(
+            hass=self.hass,
+            app_id=self._eb_data[CONF_EB_APP_ID],
+            private_key_pem=self._eb_data[CONF_EB_PRIVATE_KEY],
+            aspsp_name=self._eb_data[CONF_EB_ASPSP_NAME],
+            country=self._eb_data[CONF_EB_COUNTRY],
+        )
+        try:
+            self._eb_auth_url = await client.async_start_auth(
+                redirect_url=self._eb_data[CONF_EB_REDIRECT_URL],
+                state=secrets.token_urlsafe(16),
+                psu_type=self._eb_data.get("eb_psu_type", "personal"),
+            )
+        except ConfigEntryAuthFailed:
+            errors["base"] = "invalid_auth"
+            return self.async_show_form(
+                step_id="eb_select_bank",
+                data_schema=vol.Schema({vol.Required(CONF_EB_ASPSP_NAME): str}),
+                errors=errors,
+            )
+        except UpdateFailed:
+            errors["base"] = "cannot_connect"
+            return self.async_show_form(
+                step_id="eb_select_bank",
+                data_schema=vol.Schema({vol.Required(CONF_EB_ASPSP_NAME): str}),
+                errors=errors,
+            )
+        return await self.async_step_eb_authorize()
+
+    async def async_step_eb_authorize(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Display bank OAuth consent URL and exchange returned code for session_id."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            raw_code = str(user_input.get("auth_code") or "").strip()
+            if not raw_code:
+                return await self._async_prepare_eb_auth(errors)
+            code = _extract_auth_code(raw_code)
+            client = EnableBankingClient(
+                hass=self.hass,
+                app_id=self._eb_data[CONF_EB_APP_ID],
+                private_key_pem=self._eb_data[CONF_EB_PRIVATE_KEY],
+                aspsp_name=self._eb_data[CONF_EB_ASPSP_NAME],
+                country=self._eb_data[CONF_EB_COUNTRY],
+            )
+            try:
+                sess = await client.async_create_session(code)
+            except ConfigEntryAuthFailed:
+                errors["base"] = "invalid_auth"
+            except UpdateFailed:
+                errors["base"] = "cannot_connect"
+            else:
+                data = {
+                    **self._eb_data,
+                    CONF_EB_SESSION_ID: str(sess["session_id"]),
+                    CONF_EB_VALID_UNTIL: client.valid_until,
+                }
+                if self._reauth_entry is not None:
+                    self.hass.config_entries.async_update_entry(
+                        self._reauth_entry, data=data
+                    )
+                    await self.hass.config_entries.async_reload(
+                        self._reauth_entry.entry_id
+                    )
+                    return self.async_abort(reason="reauth_successful")
+
+                uid = f"eb_{data[CONF_EB_COUNTRY]}_{data[CONF_EB_ASPSP_NAME]}_{data[CONF_EB_APP_ID][:8]}"
+                await self.async_set_unique_id(uid)
+                self._abort_if_unique_id_configured()
+                return self.async_create_entry(
+                    title=f"{data[CONF_EB_ASPSP_NAME]} (PSD2)",
+                    data=data,
+                )
+
+        return self.async_show_form(
+            step_id="eb_authorize",
+            data_schema=vol.Schema({vol.Optional("auth_code", default=""): str}),
+            errors=errors,
+            description_placeholders={
+                "auth_url": getattr(self, "_eb_auth_url", ""),
+                "aspsp": self._eb_data.get(CONF_EB_ASPSP_NAME, ""),
+            },
+        )

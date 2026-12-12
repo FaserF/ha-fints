@@ -7,6 +7,8 @@ import logging
 from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, Platform
 from homeassistant.core import Event, HomeAssistant
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.typing import ConfigType
 
@@ -41,6 +43,27 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
+def _async_cleanup_legacy_entities_and_devices(
+    hass: HomeAssistant, entry: ConfigEntry
+) -> None:
+    """Remove consolidated legacy entities and clear sw_version on bank/account devices."""
+    ent_reg = er.async_get(hass)
+    legacy_specs = (
+        ("binary_sensor", f"{entry.entry_id}_tan_required"),
+        ("sensor", f"{entry.entry_id}_bank_name"),
+        ("sensor", f"{entry.entry_id}_active_tan"),
+    )
+    for platform, unique_id in legacy_specs:
+        entity_id = ent_reg.async_get_entity_id(platform, DOMAIN, unique_id)
+        if entity_id:
+            ent_reg.async_remove(entity_id)
+
+    dev_reg = dr.async_get(hass)
+    for device in dr.async_entries_for_config_entry(dev_reg, entry.entry_id):
+        if (DOMAIN, "portfolio_hub") not in device.identifiers and device.sw_version:
+            dev_reg.async_update_device(device.id, sw_version=None)
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up FinTS Banking from a config entry."""
     domain_data = hass.data.setdefault(DOMAIN, {})
@@ -55,6 +78,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await hub_coord.async_recompute()
 
     await async_setup_services(hass)
+    _async_cleanup_legacy_entities_and_devices(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     async def _async_refresh_external_brokers(_event_or_now: Event | object) -> None:
