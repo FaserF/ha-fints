@@ -121,8 +121,8 @@ async def test_sensor_async_setup_entry(mock_hass, mock_config_entry):
 
     await async_setup_entry(mock_hass, mock_config_entry, mock_add_entities)
 
-    # 5 integration sensors + (2 accounts * 2 = 4) + (1 depot * 1 = 1) = 10 entities
-    assert len(added_entities) == 10
+    # 3 integration sensors + (2 accounts * 2 = 4) + (1 depot * 1 = 1) = 8 entities
+    assert len(added_entities) == 8
 
 
 def test_total_balance_sensor(mock_hass, mock_config_entry):
