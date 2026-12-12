@@ -216,6 +216,12 @@ def _top_and_flop(
     return ranked_desc[0], ranked_asc[0], ranked_desc[:5], ranked_asc[:5]
 
 
+def _is_traderepublic_account(name: str, bank_name: str = "") -> bool:
+    """Return True if an account belongs to Trade Republic."""
+    haystack = f"{name} {bank_name}".lower()
+    return "trade republic" in haystack or "traderepublic" in haystack
+
+
 def compute_portfolio_analytics(
     *,
     fints_accounts: dict[str, dict[str, Any]],
@@ -227,21 +233,44 @@ def compute_portfolio_analytics(
     ecb_deposit_rate: float = 0.0,
 ) -> dict[str, Any]:
     """Aggregate cash, depots, asset classes, interest, and Top/Flop movers across all sources."""
-    fints_cash = sum(float(a.get("balance") or 0.0) for a in fints_accounts.values())
     fints_depot = sum(
         float(d.get("total_value") or 0.0) for d in fints_holdings_accounts.values()
     )
+
+    tr_broker = (external_data.get("brokers") or {}).get("trade_republic") or {}
+    tr_primary_available = bool(
+        tr_broker.get(
+            "available",
+            tr_broker.get("cash", 0.0) > 0
+            or tr_broker.get("depot_value", 0.0) > 0
+            or tr_broker.get("positions_count", 0) > 0,
+        )
+    )
+    tr_fallback_available = False
+    deduplicated_accounts: list[str] = []
+    fints_cash = 0.0
 
     cash_accounts: list[dict[str, Any]] = []
     for key, a in fints_accounts.items():
         acc_name = str(a.get("product_name") or a.get("iban") or key)
         bank_name = str(a.get("bank_name") or "FinTS")
         bal = round(float(a.get("balance") or 0.0), 2)
+        if _is_traderepublic_account(acc_name, bank_name):
+            tr_fallback_available = True
+            if tr_primary_available:
+                deduplicated_accounts.append(f"{bank_name}: {acc_name} ({bal:.2f} EUR)")
+                continue
+        fints_cash += bal
         cat = classify_cash_account_type(
             acc_name, bank_name, str(a.get("account_type") or "")
         )
         rate, rate_src = resolve_account_interest_rate(
             acc_name, bank_name, a.get("interest_rate"), ecb_deposit_rate
+        )
+        provider = (
+            "psd2_fallback"
+            if _is_traderepublic_account(acc_name, bank_name)
+            else str(a.get("connection_type") or "fints")
         )
         cash_accounts.append(
             {
@@ -253,6 +282,7 @@ def compute_portfolio_analytics(
                 "interest_source": rate_src,
                 "annual_interest": round(bal * (rate / 100.0), 2),
                 "currency": str(a.get("currency") or "EUR"),
+                "provider": provider,
             }
         )
 
@@ -394,6 +424,18 @@ def compute_portfolio_analytics(
         "all_positions": positions,
         "by_broker": {k: round(v, 2) for k, v in by_broker.items()},
         "external_brokers": external_data.get("brokers", {}),
+        "deduplicated_accounts": deduplicated_accounts,
+        "provider_status": {
+            "trade_republic": {
+                "active": (
+                    "ha-traderepublic"
+                    if tr_primary_available
+                    else ("psd2_fallback" if tr_fallback_available else "none")
+                ),
+                "primary_available": tr_primary_available,
+                "fallback_available": tr_fallback_available,
+            }
+        },
         "top_stock": top_stock,
         "flop_stock": flop_stock,
         "top_5_stocks": top_5_stocks,

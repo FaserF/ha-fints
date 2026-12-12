@@ -295,10 +295,14 @@ def discover_external_brokers(
     if include_traderepublic:
         tr = _collect_traderepublic(hass)
         if tr["discovered"]:
+            tr_available = bool(
+                tr["cash"] > 0 or tr["depot_value"] > 0 or len(tr["positions"]) > 0
+            )
             brokers["trade_republic"] = {
                 "cash": round(tr["cash"], 2),
                 "depot_value": round(tr["depot_value"], 2),
                 "positions_count": len(tr["positions"]),
+                "available": tr_available,
             }
             total_cash += tr["cash"]
             total_depot += tr["depot_value"]

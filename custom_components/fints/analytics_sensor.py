@@ -126,6 +126,10 @@ ANALYTICS_SENSOR_DESCRIPTIONS: tuple[FinTSAnalyticsSensorDescription, ...] = (
             ),
             "cash_accounts": d.get("portfolio", {}).get("cash_accounts", []),
             "external_brokers": d.get("portfolio", {}).get("external_brokers", {}),
+            "deduplicated_accounts": d.get("portfolio", {}).get(
+                "deduplicated_accounts", []
+            ),
+            "provider_status": d.get("portfolio", {}).get("provider_status", {}),
             "manual_accounts": d.get("manual_accounts", {}),
         },
     ),
