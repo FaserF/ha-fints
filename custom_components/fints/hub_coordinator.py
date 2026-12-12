@@ -35,6 +35,7 @@ from .discovery import discover_external_brokers
 from .history_store import FinTSHistoryStore
 from .mariadb_sync import async_sync_mariadb
 from .portfolio import compute_portfolio_analytics
+from .xray import FinTSXRayEngine
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -81,6 +82,7 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             name=f"{DOMAIN}_portfolio_hub",
         )
         self.history_store = FinTSHistoryStore(hass, "portfolio_hub")
+        self.xray_engine = FinTSXRayEngine(hass)
 
     def _get_bank_coordinators(self) -> list[tuple[str, Any]]:
         """Return all active per-bank FinTSDataUpdateCoordinator instances."""
@@ -266,9 +268,17 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 budgets=self.history_store.data.get("budgets", {}),
             )
 
+        snapshots_365d = self.history_store.get_recent_snapshots(365)
+        xray_payload = await self.xray_engine.async_compute(
+            positions=portfolio.get("all_positions", []),
+            snapshots=snapshots_365d,
+            ecb_deposit_rate=ecb_deposit_rate,
+        )
+
         payload = {
             "portfolio": portfolio,
             "analytics": analytics,
+            "xray": xray_payload,
             "manual_accounts": dict(self.history_store.data.get("manual_accounts", {})),
             "snapshots_30d": self.history_store.get_recent_snapshots(30),
             "inflation_source": inflation_source,

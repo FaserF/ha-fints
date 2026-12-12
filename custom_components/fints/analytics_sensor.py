@@ -447,6 +447,94 @@ class FinTSGranularPositionSensor(
         return self._find_position() or {}
 
 
+class FinTSPortfolioXRaySensor(
+    CoordinatorEntity[FinTSPortfolioHubCoordinator], SensorEntity
+):
+    """Disabled-by-default Wealth Hub sensor exposing ETF/Stock X-Ray breakdown."""
+
+    _attr_has_entity_name = True
+    _attr_entity_registry_enabled_default = False
+    _attr_name = "Portfolio X-Ray"
+    _attr_icon = "mdi:chart-donut-variant"
+    _attr_native_unit_of_measurement = "%"
+
+    def __init__(self, coordinator: FinTSPortfolioHubCoordinator, version: str) -> None:
+        """Initialize the Portfolio X-Ray sensor."""
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{DOMAIN}_hub_portfolio_xray"
+        self._attr_device_info = get_portfolio_hub_device_info(version)
+
+    @property
+    def available(self) -> bool:
+        """Return True if X-Ray data is computed."""
+        return bool(
+            self.coordinator.data
+            and self.coordinator.data.get("xray", {}).get("enabled")
+        )
+
+    @property
+    def native_value(self) -> float | None:
+        """Return 100.0 when X-Ray coverage is active."""
+        if not self.available:
+            return None
+        return 100.0
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return per-depot X-Ray dimensions (asset_classes, regions, countries, sectors, currencies, volatility)."""
+        if not self.coordinator.data:
+            return {}
+        xray = self.coordinator.data.get("xray", {})
+        return {
+            "depots": xray.get("depots", ["all"]),
+            "by_depot": xray.get("by_depot", {}),
+        }
+
+
+class FinTSPortfolioPerformanceRiskSensor(
+    CoordinatorEntity[FinTSPortfolioHubCoordinator], SensorEntity
+):
+    """Disabled-by-default Wealth Hub sensor exposing TTWROR, IZF, Volatility, Sharpe & Max Drawdown."""
+
+    _attr_has_entity_name = True
+    _attr_entity_registry_enabled_default = False
+    _attr_name = "Portfolio Performance & Risk"
+    _attr_icon = "mdi:chart-bell-curve-cumulative"
+    _attr_native_unit_of_measurement = "%"
+
+    def __init__(self, coordinator: FinTSPortfolioHubCoordinator, version: str) -> None:
+        """Initialize the Portfolio Performance & Risk sensor."""
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{DOMAIN}_hub_portfolio_performance_risk"
+        self._attr_device_info = get_portfolio_hub_device_info(version)
+
+    @property
+    def available(self) -> bool:
+        """Return True if performance/risk data is computed."""
+        return bool(
+            self.coordinator.data
+            and self.coordinator.data.get("xray", {}).get("enabled")
+        )
+
+    @property
+    def native_value(self) -> float | None:
+        """Return TTWROR %."""
+        if not self.available:
+            return None
+        return float(
+            self.coordinator.data.get("xray", {})
+            .get("performance", {})
+            .get("ttwror_pct", 0.0)
+        )
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return TTWROR, IZF/MWR, Volatility, Sharpe, Max Drawdown & Timeframes."""
+        if not self.coordinator.data:
+            return {}
+        return dict(self.coordinator.data.get("xray", {}).get("performance", {}))
+
+
 def build_analytics_sensors(
     _coordinator: Any,
     entry: ConfigEntry,
@@ -472,6 +560,12 @@ def build_analytics_sensors(
         FinTSAnalyticsSensor(hub_coord, version, desc)
         for desc in ANALYTICS_SENSOR_DESCRIPTIONS
     ]
+    entities.extend(
+        [
+            FinTSPortfolioXRaySensor(hub_coord, version),
+            FinTSPortfolioPerformanceRiskSensor(hub_coord, version),
+        ]
+    )
     if entry.options.get(CONF_ENABLE_GRANULAR_ENTITIES, False) and hub_coord.data:
         seen: set[str] = set()
         for pos in hub_coord.data.get("portfolio", {}).get("all_positions", []):
