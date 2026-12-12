@@ -163,10 +163,14 @@ class EnableBankingFlowMixin(_FlowBase):
                             ),
                             None,
                         )
-                        if match is not None:
-                            self._eb_data[CONF_EB_ASPSP_NAME] = str(match["name"])
-                            self._eb_data["eb_psu_type"] = "personal"
+                        self._eb_data[CONF_EB_ASPSP_NAME] = (
+                            str(match["name"]) if match is not None else preset_bank
+                        )
+                        self._eb_data["eb_psu_type"] = "personal"
+                        try:
                             return await self._async_prepare_eb_auth(errors)
+                        except (ConfigEntryAuthFailed, UpdateFailed):
+                            errors.clear()
                     return await self.async_step_eb_select_bank()
 
         default_app_id = existing.data.get(CONF_EB_APP_ID, "") if existing else ""
@@ -216,12 +220,21 @@ class EnableBankingFlowMixin(_FlowBase):
             )
             return await self._async_prepare_eb_auth(errors)
 
-        options = [
-            SelectOptionDict(
-                value=str(a["name"]),
-                label=f"{a['name']} ({a['bic']})" if a.get("bic") else str(a["name"]),
+        from .fints_banks import PSD2_ASPSP_NAMES
+
+        by_name: dict[str, str] = {
+            str(a["name"]): (
+                f"{a['name']} ({a['bic']})" if a.get("bic") else str(a["name"])
             )
-            for a in sorted(self._eb_aspsps, key=lambda x: str(x["name"]).lower())
+            for a in self._eb_aspsps
+            if a.get("name")
+        }
+        for preset_name in PSD2_ASPSP_NAMES.values():
+            if preset_name and preset_name not in by_name:
+                by_name[preset_name] = preset_name
+        options = [
+            SelectOptionDict(value=k, label=by_name[k])
+            for k in sorted(by_name, key=lambda s: s.lower())
         ]
         schema = vol.Schema(
             {

@@ -102,13 +102,22 @@ class FinTSConfigFlow(EnableBankingFlowMixin, config_entries.ConfigFlow, domain=
         """Let the user select any supported bank (FinTS 3.0 or PSD2) first."""
         bank_map = await async_get_fints_bank_map(self.hass)
         psd2_map = {p.key: p for p in PSD2_BANK_PRESETS}
-        all_banks = (
-            list(bank_map.values())[:-1]
-            + list(PSD2_BANK_PRESETS)
-            + [bank_map["manual"]]
+        regular_banks = sorted(
+            [
+                *[p for k, p in bank_map.items() if k != "manual"],
+                *[p for p in PSD2_BANK_PRESETS if p.key != "psd2_other"],
+            ],
+            key=lambda p: p.label.lower(),
         )
+        all_banks = [
+            *regular_banks,
+            psd2_map["psd2_other"],
+            bank_map["manual"],
+        ]
         if user_input is not None:
-            key = str(user_input.get("bank_selection", "ing")).strip()
+            key = str(user_input.get("bank_selection", "")).strip()
+            if key == "__back__":
+                return await self.async_step_user(None)
             if key in psd2_map:
                 p = psd2_map[key]
                 self._eb_preset_bank = PSD2_ASPSP_NAMES.get(key, "")
@@ -121,36 +130,60 @@ class FinTSConfigFlow(EnableBankingFlowMixin, config_entries.ConfigFlow, domain=
                 self._fints_preset_blz = preset.bank_code
                 self._fints_preset_server = preset.server
                 return await self.async_step_fints_setup()
-            # Custom typed search query: filter matching banks or fall back to manual
+            # ha-db_infoscreen-style search: filter matching banks or show Back + Manual/Other
             q = key.lower()
-            matches = [
-                b for b in all_banks if q in b.label.lower() or q in b.bank_code.lower()
-            ]
+            matches = sorted(
+                [
+                    b
+                    for b in regular_banks
+                    if q in b.label.lower() or q in b.bank_code.lower()
+                ],
+                key=lambda b: b.label.lower(),
+            )
             if len(matches) == 1:
                 m = matches[0]
                 if m.key in psd2_map:
                     self._eb_preset_bank = PSD2_ASPSP_NAMES.get(m.key, "")
                     self._eb_preset_country = psd2_map[m.key].country
+                    if m.key == "psd2_traderepublic":
+                        return await self.async_step_tr_hint()
                     return await self.async_step_eb_credentials()
                 self._fints_preset_blz = m.bank_code
                 self._fints_preset_server = m.server
                 return await self.async_step_fints_setup()
-            if matches:
-                all_banks = matches + [
-                    psd2_map["psd2_other"],
-                    bank_map["manual"],
-                ]
-            else:
-                self._fints_preset_blz = key if key.isdigit() and len(key) == 8 else ""
-                self._fints_preset_server = ""
-                return await self.async_step_fints_setup()
+            back_opts = [
+                SelectOptionDict(value="__back__", label="← Back (Change Search)"),
+                *[SelectOptionDict(value=b.key, label=b.label) for b in matches],
+                SelectOptionDict(
+                    value="psd2_other", label=psd2_map["psd2_other"].label
+                ),
+                SelectOptionDict(value="manual", label=bank_map["manual"].label),
+            ]
+            return self.async_show_form(
+                step_id="user",
+                data_schema=vol.Schema(
+                    {
+                        vol.Required(
+                            "bank_selection",
+                            default=matches[0].key if matches else "manual",
+                        ): SelectSelector(
+                            SelectSelectorConfig(
+                                options=back_opts,
+                                mode=SelectSelectorMode.DROPDOWN,
+                                custom_value=True,
+                            )
+                        )
+                    }
+                ),
+                description_placeholders={
+                    "docs_url": "https://github.com/FaserF/ha-fints#-supported-banks"
+                },
+            )
 
         opts = [SelectOptionDict(value=p.key, label=p.label) for p in all_banks]
         schema = vol.Schema(
             {
-                vol.Required(
-                    "bank_selection", default=opts[0]["value"]
-                ): SelectSelector(
+                vol.Required("bank_selection", default="ing"): SelectSelector(
                     SelectSelectorConfig(
                         options=opts,
                         mode=SelectSelectorMode.DROPDOWN,
