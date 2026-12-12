@@ -40,7 +40,8 @@ from .const import (
     DEFAULT_PRODUCT_ID,
     DOMAIN,
 )
-from .enable_banking import DEFAULT_EB_REDIRECT_URL, EnableBankingClient
+from .enable_banking import EnableBankingClient
+from .enable_banking_flow import DEFAULT_EB_REDIRECT_URL
 
 _LOGGER = logging.getLogger(__name__)
 
