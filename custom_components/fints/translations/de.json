@@ -74,7 +74,7 @@
       "cannot_connect": "Verbindung zum Banking-Server fehlgeschlagen. Bitte prüfen Sie URL und Netzwerk.",
       "invalid_auth": "Ungültige Zugangsdaten oder Autorisierung von der Bank abgewiesen.",
       "invalid_key": "Ungültiger RSA Private Key (.pem). Bitte eine gültige unverschlüsselte PEM-Datei von Enable Banking hochladen.",
-      "missing_app_id": "Application ID erforderlich (Datei als `<uuid>.pem` belassen oder manuell eingeben).",
+      "missing_app_id": "Application ID erforderlich (Datei als UUID.pem belassen oder manuell eingeben).",
       "unknown": "Unerwarteter Fehler aufgetreten. Bitte prüfen Sie die Systemprotokolle."
     },
     "abort": {

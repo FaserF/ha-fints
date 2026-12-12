@@ -74,7 +74,7 @@
       "cannot_connect": "Failed to connect to the banking server. Please verify the URL and network connection.",
       "invalid_auth": "Invalid credentials or authorization rejected by the bank.",
       "invalid_key": "Invalid RSA private key (.pem). Please upload a valid unencrypted PEM file from Enable Banking.",
-      "missing_app_id": "Application ID is required (rename the file to `<uuid>.pem` or enter it manually).",
+      "missing_app_id": "Application ID is required (rename the file to UUID.pem or enter it manually).",
       "unknown": "An unexpected error occurred. Please check the logs."
     },
     "abort": {
