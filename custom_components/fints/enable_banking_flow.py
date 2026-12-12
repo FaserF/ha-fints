@@ -156,6 +156,23 @@ class EnableBankingFlowMixin(_FlowBase):
                     _LOGGER.exception("Enable Banking ASPSP discovery failed")
                     errors["base"] = "unknown"
                 else:
+                    if any("mock" in str(a.get("name", "")).lower() for a in aspsps):
+                        _LOGGER.warning(
+                            "Enable Banking key appears to be a Sandbox app (found Mock ASPSP in %d entries)",
+                            len(aspsps),
+                        )
+                        errors["base"] = "sandbox_no_bank"
+                        return self.async_show_form(
+                            step_id="eb_credentials",
+                            data_schema=self._eb_credentials_schema(
+                                app_id, country, redirect_url
+                            ),
+                            errors=errors,
+                            description_placeholders={
+                                "cp_url": "https://enablebanking.com/cp/applications",
+                                "guide_url": "https://github.com/SurfHost/ha-enablebanking#setup",
+                            },
+                        )
                     self._eb_data = {
                         CONF_CONNECTION_TYPE: CONNECTION_TYPE_ENABLE_BANKING,
                         CONF_EB_APP_ID: app_id,
@@ -264,27 +281,34 @@ class EnableBankingFlowMixin(_FlowBase):
             else DEFAULT_EB_REDIRECT_URL
         )
 
-        schema = vol.Schema(
-            {
-                vol.Optional("eb_key_file"): FileSelector(
-                    FileSelectorConfig(accept=".pem,.key,application/x-pem-file")
-                ),
-                vol.Optional(CONF_EB_APP_ID, default=default_app_id): str,
-                vol.Optional(CONF_EB_PRIVATE_KEY): TextSelector(
-                    TextSelectorConfig(multiline=True, type=TextSelectorType.TEXT)
-                ),
-                vol.Optional(CONF_EB_COUNTRY, default=default_country): str,
-                vol.Optional(CONF_EB_REDIRECT_URL, default=default_redirect): str,
-            }
-        )
         return self.async_show_form(
             step_id="eb_credentials",
-            data_schema=schema,
+            data_schema=self._eb_credentials_schema(
+                default_app_id, default_country, default_redirect
+            ),
             errors=errors,
             description_placeholders={
                 "cp_url": "https://enablebanking.com/cp/applications",
                 "guide_url": "https://github.com/SurfHost/ha-enablebanking#setup",
             },
+        )
+
+    def _eb_credentials_schema(
+        self, app_id: str, country: str, redirect_url: str
+    ) -> vol.Schema:
+        """Build Enable Banking credentials upload schema."""
+        return vol.Schema(
+            {
+                vol.Optional("eb_key_file"): FileSelector(
+                    FileSelectorConfig(accept=".pem,.key,application/x-pem-file")
+                ),
+                vol.Optional(CONF_EB_APP_ID, default=app_id): str,
+                vol.Optional(CONF_EB_PRIVATE_KEY): TextSelector(
+                    TextSelectorConfig(multiline=True, type=TextSelectorType.TEXT)
+                ),
+                vol.Optional(CONF_EB_COUNTRY, default=country): str,
+                vol.Optional(CONF_EB_REDIRECT_URL, default=redirect_url): str,
+            }
         )
 
     async def async_step_eb_select_bank(
