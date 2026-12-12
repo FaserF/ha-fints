@@ -34,7 +34,7 @@ class FinTSBankPreset:
 
 PSD2_BANK_PRESETS: tuple[FinTSBankPreset, ...] = (
     FinTSBankPreset(
-        "psd2_revolut", "Revolut (PSD2 / Open Banking)", "", "", "enable_banking", "DE"
+        "psd2_revolut", "Revolut (PSD2 / Open Banking)", "", "", "enable_banking", "LT"
     ),
     FinTSBankPreset(
         "psd2_n26", "N26 (PSD2 / Open Banking)", "", "", "enable_banking", "DE"

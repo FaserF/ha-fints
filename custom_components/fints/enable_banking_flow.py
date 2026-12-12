@@ -174,14 +174,45 @@ class EnableBankingFlowMixin(_FlowBase):
                             ),
                             None,
                         )
-                        self._eb_data[CONF_EB_ASPSP_NAME] = (
-                            str(match["name"]) if match is not None else preset_bank
-                        )
-                        self._eb_data["eb_psu_type"] = "personal"
-                        try:
+                        match_country = country
+                        if match is None:
+                            # Pan-European banks (e.g. Revolut Bank UAB in LT) may live under another country code
+                            for probe_country in (
+                                "LT",
+                                "DE",
+                                "IE",
+                                "NL",
+                                "BE",
+                                "AT",
+                                "GB",
+                            ):
+                                if probe_country == country:
+                                    continue
+                                try:
+                                    alt_aspsps = await probe.async_get_aspsps(
+                                        probe_country
+                                    )
+                                except (ConfigEntryAuthFailed, UpdateFailed):
+                                    continue
+                                alt_match = next(
+                                    (
+                                        a
+                                        for a in alt_aspsps
+                                        if preset_bank.lower()
+                                        in str(a.get("name", "")).lower()
+                                    ),
+                                    None,
+                                )
+                                if alt_match is not None:
+                                    match = alt_match
+                                    match_country = probe_country
+                                    self._eb_aspsps = alt_aspsps
+                                    break
+                        if match is not None:
+                            self._eb_data[CONF_EB_ASPSP_NAME] = str(match["name"])
+                            self._eb_data[CONF_EB_COUNTRY] = match_country
+                            self._eb_data["eb_psu_type"] = "personal"
                             return await self._async_prepare_eb_auth(errors)
-                        except (ConfigEntryAuthFailed, UpdateFailed):
-                            errors.clear()
                     return await self.async_step_eb_select_bank()
 
         default_app_id = existing.data.get(CONF_EB_APP_ID, "") if existing else ""
@@ -247,9 +278,15 @@ class EnableBankingFlowMixin(_FlowBase):
             SelectOptionDict(value=k, label=by_name[k])
             for k in sorted(by_name, key=lambda s: s.lower())
         ]
+        selected_default = str(self._eb_data.get(CONF_EB_ASPSP_NAME) or "")
+        field_key = (
+            vol.Required(CONF_EB_ASPSP_NAME, default=selected_default)
+            if selected_default and selected_default in by_name
+            else vol.Required(CONF_EB_ASPSP_NAME)
+        )
         schema = vol.Schema(
             {
-                vol.Required(CONF_EB_ASPSP_NAME): SelectSelector(
+                field_key: SelectSelector(
                     SelectSelectorConfig(
                         options=options,
                         mode=SelectSelectorMode.DROPDOWN,
@@ -331,9 +368,15 @@ class EnableBankingFlowMixin(_FlowBase):
             SelectOptionDict(value=k, label=by_name[k])
             for k in sorted(by_name, key=lambda s: s.lower())
         ]
+        selected_default = str(self._eb_data.get(CONF_EB_ASPSP_NAME) or "")
+        field_key = (
+            vol.Required(CONF_EB_ASPSP_NAME, default=selected_default)
+            if selected_default and selected_default in by_name
+            else vol.Required(CONF_EB_ASPSP_NAME)
+        )
         schema = vol.Schema(
             {
-                vol.Required(CONF_EB_ASPSP_NAME): SelectSelector(
+                field_key: SelectSelector(
                     SelectSelectorConfig(
                         options=options,
                         mode=SelectSelectorMode.DROPDOWN,
