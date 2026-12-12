@@ -85,6 +85,18 @@ Supports **2,500+ European banks & neobanks** via official PSD2 APIs (browse the
 | **Vivid Money** | `DE` | Checking & Pockets |
 | **Santander / Klarna / ING / DKB / Sparkasse** | EU | PSD2 fallback when FinTS is unavailable |
 
+### ⚖️ `ha-fints` vs. `ha-traderepublic`
+
+For **Trade Republic**, we recommend using **[FaserF/ha-traderepublic](https://github.com/FaserF/ha-traderepublic)** alongside `ha-fints` — `ha-fints` automatically discovers `ha-traderepublic` in Home Assistant and merges your depot into the Wealth & Portfolio Hub.
+
+| Feature | `ha-fints` (via Enable Banking PSD2) | `ha-traderepublic` |
+|---|---|---|
+| **Scope** | Multi-bank (1,200+ FinTS + 2,500+ PSD2 banks) | Trade Republic dedicated |
+| **Trade Republic Cash & ECB Interest** | Yes | Yes |
+| **Trade Republic Depot (ETFs, Stocks, Crypto)** | No (PSD2 covers cash only) | **Yes** (ISIN, pieces, buy-in, PnL) |
+| **Savings Plans & Exemption Order** | No | **Yes** |
+| **Cashflow, Budgets & Wealth Hub** | **Yes** (auto-discovers `ha-traderepublic`) | Basic |
+
 ---
 
 ## 📦 Installation

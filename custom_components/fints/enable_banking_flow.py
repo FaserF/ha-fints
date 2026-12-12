@@ -85,6 +85,8 @@ class EnableBankingFlowMixin(_FlowBase):
 
     hass: Any
     _reauth_entry: config_entries.ConfigEntry | None
+    _eb_preset_bank: str
+    _eb_preset_country: str
     _eb_data: dict[str, Any]
     _eb_aspsps: list[dict[str, Any]]
     _eb_auth_url: str
@@ -151,10 +153,27 @@ class EnableBankingFlowMixin(_FlowBase):
                         CONF_EB_REDIRECT_URL: redirect_url,
                     }
                     self._eb_aspsps = aspsps
+                    preset_bank = getattr(self, "_eb_preset_bank", "")
+                    if preset_bank:
+                        match = next(
+                            (
+                                a
+                                for a in aspsps
+                                if preset_bank.lower() in str(a.get("name", "")).lower()
+                            ),
+                            None,
+                        )
+                        if match is not None:
+                            self._eb_data[CONF_EB_ASPSP_NAME] = str(match["name"])
+                            self._eb_data["eb_psu_type"] = "personal"
+                            return await self._async_prepare_eb_auth(errors)
                     return await self.async_step_eb_select_bank()
 
         default_app_id = existing.data.get(CONF_EB_APP_ID, "") if existing else ""
-        default_country = existing.data.get(CONF_EB_COUNTRY, "DE") if existing else "DE"
+        default_country = (
+            getattr(self, "_eb_preset_country", "")
+            or (existing.data.get(CONF_EB_COUNTRY, "DE") if existing else "DE")
+        )
         default_redirect = (
             existing.data.get(CONF_EB_REDIRECT_URL, DEFAULT_EB_REDIRECT_URL)
             if existing

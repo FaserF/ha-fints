@@ -2,18 +2,15 @@
   "config": {
     "step": {
       "user": {
-        "title": "Select Banking Protocol",
-        "description": "Choose how to connect your bank:\n- **FinTS 3.0 / HBCI**: Direct connection for traditional German/Austrian banks (ING, DKB, Sparkasse, Volksbank, Commerzbank).\n- **PSD2 / Open Banking (Enable Banking)**: OAuth connection for neobanks & European banks (Revolut, N26, C24, Wise, Openbank).\n\nSetup guide: [ha-fints Documentation](https://github.com/FaserF/ha-fints#%EF%B8%8F-configuration)",
+        "title": "Select Your Bank",
+        "description": "Choose your bank from **all supported institutions** (1,200+ FinTS 3.0 banks + 2,500+ PSD2 / Open Banking banks).\n- FinTS BLZ & Server URL are pre-filled automatically.\n- If your bank is not listed, pick **Manual / Other Bank** or **Other European Bank (PSD2)**.\n\nDocumentation: [Supported Banks & Setup](https://github.com/FaserF/ha-fints#-supported-banks)",
         "data": {
-          "connection_type": "Connection Type"
+          "bank_selection": "Bank / Institution"
         }
       },
-      "fints_bank_select": {
-        "title": "Select Your FinTS Bank",
-        "description": "Pick your bank from the live FinTS directory (1,200+ German banks) to pre-fill BLZ & Server URL automatically, or choose **Manual / Other Bank**. Info: [FinTS.org](https://www.fints.org/de/).",
-        "data": {
-          "fints_bank_preset": "Bank / Institution"
-        }
+      "tr_hint": {
+        "title": "Trade Republic — Recommended Integration",
+        "description": "For **Trade Republic**, the dedicated **[FaserF/ha-traderepublic](https://github.com/FaserF/ha-traderepublic)** integration is recommended because it provides **full Depot positions (ETFs, Stocks, Crypto), Unrealized PnL, Savings Plans, and Exemption Order** (which PSD2 does not support) and is automatically merged into the Wealth Hub.\n\nSee the [Comparison Table](https://github.com/FaserF/ha-fints#%EF%B8%8F-ha-fints-vs-ha-traderepublic) for details.\n\nClick **Submit** below if you still want to continue with **PSD2 Cash-only**."
       },
       "fints_setup": {
         "title": "FinTS 3.0 / HBCI Setup",

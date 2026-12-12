@@ -62,7 +62,12 @@ from .const import (
     MIN_SCAN_INTERVAL,
 )
 from .enable_banking_flow import EnableBankingFlowMixin
-from .fints_banks import FINTS_PRESET_MAP, async_get_fints_bank_map
+from .fints_banks import (
+    FINTS_PRESET_MAP,
+    PSD2_ASPSP_NAMES,
+    PSD2_BANK_PRESETS,
+    async_get_fints_bank_map,
+)
 from .hub_coordinator import (
     CONF_INCLUDED_FINTS_ENTRIES,
     ECB_DE_HICP_URL,
@@ -83,6 +88,8 @@ class FinTSConfigFlow(EnableBankingFlowMixin, config_entries.ConfigFlow, domain=
         self._reauth_entry: config_entries.ConfigEntry | None = None
         self._fints_preset_blz: str = ""
         self._fints_preset_server: str = ""
+        self._eb_preset_bank: str = ""
+        self._eb_preset_country: str = "DE"
         self._eb_data: dict[str, Any] = {}
         self._eb_aspsps: list[dict[str, Any]] = []
         self._eb_auth_url: str = ""
@@ -90,55 +97,41 @@ class FinTSConfigFlow(EnableBankingFlowMixin, config_entries.ConfigFlow, domain=
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
-        """Let the user choose FinTS 3.0 or PSD2 / Open Banking (Enable Banking)."""
+        """Let the user select any supported bank (FinTS 3.0 or PSD2) first."""
+        bank_map = await async_get_fints_bank_map(self.hass)
+        psd2_map = {p.key: p for p in PSD2_BANK_PRESETS}
         if user_input is not None:
-            if user_input.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_ENABLE_BANKING:
+            key = str(user_input.get("bank_selection", "ing"))
+            if key in psd2_map:
+                p = psd2_map[key]
+                self._eb_preset_bank = PSD2_ASPSP_NAMES.get(key, "")
+                self._eb_preset_country = p.country
+                if key == "psd2_traderepublic":
+                    return await self.async_step_tr_hint()
                 return await self.async_step_eb_credentials()
-            return await self.async_step_fints_bank_select()
+            preset = bank_map.get(key) or FINTS_PRESET_MAP.get(key)
+            self._fints_preset_blz = preset.bank_code if preset else ""
+            self._fints_preset_server = preset.server if preset else ""
+            return await self.async_step_fints_setup()
 
+        all_banks = list(bank_map.values())[:-1] + list(PSD2_BANK_PRESETS) + [bank_map["manual"]]
+        opts = [SelectOptionDict(value=p.key, label=p.label) for p in all_banks]
         schema = vol.Schema(
             {
-                vol.Required(
-                    CONF_CONNECTION_TYPE, default=CONNECTION_TYPE_FINTS
-                ): SelectSelector(
-                    SelectSelectorConfig(
-                        options=[
-                            SelectOptionDict(
-                                value=CONNECTION_TYPE_FINTS,
-                                label="FinTS 3.0 / HBCI (ING, DKB, Sparkasse, Volksbank)",
-                            ),
-                            SelectOptionDict(
-                                value=CONNECTION_TYPE_ENABLE_BANKING,
-                                label="PSD2 / Open Banking (Enable Banking: Revolut, N26, C24, etc.)",
-                            ),
-                        ],
-                        mode=SelectSelectorMode.LIST,
-                    )
+                vol.Required("bank_selection", default="ing"): SelectSelector(
+                    SelectSelectorConfig(options=opts, mode=SelectSelectorMode.DROPDOWN)
                 )
             }
         )
         return self.async_show_form(step_id="user", data_schema=schema)
 
-    async def async_step_fints_bank_select(
+    async def async_step_tr_hint(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
-        """Let the user pick a FinTS bank from live AqBanking + curated presets."""
-        bank_map = await async_get_fints_bank_map(self.hass)
+        """Inform user about ha-traderepublic before continuing with PSD2 Cash-only."""
         if user_input is not None:
-            key = str(user_input.get("fints_bank_preset", "manual"))
-            preset = bank_map.get(key) or FINTS_PRESET_MAP.get(key)
-            self._fints_preset_blz = preset.bank_code if preset else ""
-            self._fints_preset_server = preset.server if preset else ""
-            return await self.async_step_fints_setup()
-        opts = [SelectOptionDict(value=p.key, label=p.label) for p in bank_map.values()]
-        schema = vol.Schema(
-            {
-                vol.Required("fints_bank_preset", default="ing"): SelectSelector(
-                    SelectSelectorConfig(options=opts, mode=SelectSelectorMode.DROPDOWN)
-                )
-            }
-        )
-        return self.async_show_form(step_id="fints_bank_select", data_schema=schema)
+            return await self.async_step_eb_credentials()
+        return self.async_show_form(step_id="tr_hint", data_schema=vol.Schema({}))
 
     async def async_step_fints_setup(
         self, user_input: dict[str, Any] | None = None

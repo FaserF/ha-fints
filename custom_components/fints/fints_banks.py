@@ -28,6 +28,33 @@ class FinTSBankPreset:
     label: str
     bank_code: str
     server: str
+    protocol: str = "fints"
+    country: str = "DE"
+
+
+PSD2_BANK_PRESETS: tuple[FinTSBankPreset, ...] = (
+    FinTSBankPreset("psd2_revolut", "Revolut (PSD2 / Open Banking)", "", "", "enable_banking", "DE"),
+    FinTSBankPreset("psd2_n26", "N26 (PSD2 / Open Banking)", "", "", "enable_banking", "DE"),
+    FinTSBankPreset("psd2_c24", "C24 Bank (PSD2 / Open Banking)", "", "", "enable_banking", "DE"),
+    FinTSBankPreset("psd2_traderepublic", "Trade Republic (PSD2 Cash-only — see ha-traderepublic)", "", "", "enable_banking", "DE"),
+    FinTSBankPreset("psd2_wise", "Wise (PSD2 / Open Banking)", "", "", "enable_banking", "BE"),
+    FinTSBankPreset("psd2_bunq", "bunq (PSD2 / Open Banking)", "", "", "enable_banking", "NL"),
+    FinTSBankPreset("psd2_openbank", "Openbank (PSD2 / Open Banking)", "", "", "enable_banking", "DE"),
+    FinTSBankPreset("psd2_vivid", "Vivid Money (PSD2 / Open Banking)", "", "", "enable_banking", "DE"),
+    FinTSBankPreset("psd2_other", "Other European Bank (PSD2 / Enable Banking — 2,500+ banks)", "", "", "enable_banking", "DE"),
+)
+
+PSD2_ASPSP_NAMES: dict[str, str] = {
+    "psd2_revolut": "Revolut",
+    "psd2_n26": "N26",
+    "psd2_c24": "C24 Bank",
+    "psd2_traderepublic": "Trade Republic",
+    "psd2_wise": "Wise",
+    "psd2_bunq": "bunq",
+    "psd2_openbank": "Openbank",
+    "psd2_vivid": "Vivid Money",
+    "psd2_other": "",
+}
 
 
 FINTS_BANK_PRESETS: tuple[FinTSBankPreset, ...] = (
