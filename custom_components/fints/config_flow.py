@@ -129,7 +129,13 @@ class FinTSConfigFlow(EnableBankingFlowMixin, config_entries.ConfigFlow, domain=
                 )
             }
         )
-        return self.async_show_form(step_id="user", data_schema=schema)
+        return self.async_show_form(
+            step_id="user",
+            data_schema=schema,
+            description_placeholders={
+                "docs_url": "https://github.com/FaserF/ha-fints#-supported-banks"
+            },
+        )
 
     async def async_step_tr_hint(
         self, user_input: dict[str, Any] | None = None
@@ -137,7 +143,14 @@ class FinTSConfigFlow(EnableBankingFlowMixin, config_entries.ConfigFlow, domain=
         """Inform user about ha-traderepublic before continuing with PSD2 Cash-only."""
         if user_input is not None:
             return await self.async_step_eb_credentials()
-        return self.async_show_form(step_id="tr_hint", data_schema=vol.Schema({}))
+        return self.async_show_form(
+            step_id="tr_hint",
+            data_schema=vol.Schema({}),
+            description_placeholders={
+                "tr_repo_url": "https://github.com/FaserF/ha-traderepublic",
+                "compare_url": "https://github.com/FaserF/ha-fints#%EF%B8%8F-ha-fints-vs-ha-traderepublic",
+            },
+        )
 
     async def async_step_fints_setup(
         self, user_input: dict[str, Any] | None = None
@@ -211,6 +224,10 @@ class FinTSConfigFlow(EnableBankingFlowMixin, config_entries.ConfigFlow, domain=
             step_id="fints_setup",
             data_schema=schema,
             errors=errors,
+            description_placeholders={
+                "docs_url": "https://github.com/FaserF/ha-fints#-supported-banks",
+                "fints_portal_url": "https://www.fints.org/de/",
+            },
         )
 
     async def async_step_import(

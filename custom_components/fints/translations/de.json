@@ -3,30 +3,30 @@
     "step": {
       "user": {
         "title": "Bank auswählen",
-        "description": "Wählen Sie Ihre Bank aus **allen unterstützten Instituten** (Fokus auf DE & AT FinTS 3.0 Banken sowie 2.500+ europäische PSD2 / Open-Banking-Banken in DE, AT, NL, BE, FR, ES, GB usw.).\n- FinTS BLZ & Server-URL werden automatisch vorausgefüllt.\n- Falls Ihre Bank oder Ihr Land nicht gelistet ist, wählen Sie **Manuell / Andere Bank** oder **Andere europäische Bank (PSD2)**.\n\nDokumentation: [Unterstützte Banken & Einrichtung](https://github.com/FaserF/ha-fints#-supported-banks)",
+        "description": "Wählen Sie Ihre Bank aus **allen unterstützten Instituten** (Fokus auf DE & AT FinTS 3.0 Banken sowie 2.500+ europäische PSD2 / Open-Banking-Banken in DE, AT, NL, BE, FR, ES, GB usw.).\n- FinTS BLZ & Server-URL werden automatisch vorausgefüllt.\n- Falls Ihre Bank oder Ihr Land nicht gelistet ist, wählen Sie **Manuell / Andere Bank** oder **Andere europäische Bank (PSD2)**.\n\nDokumentation: [Unterstützte Banken & Einrichtung]({docs_url})",
         "data": {
           "bank_selection": "Bank / Institut"
         }
       },
       "tr_hint": {
         "title": "Trade Republic — Empfohlene Integration",
-        "description": "Für **Trade Republic** wird die dedizierte Integration **[FaserF/ha-traderepublic](https://github.com/FaserF/ha-traderepublic)** empfohlen, da sie das **vollständige Depot (ETFs, Aktien, Krypto), unrealisierte Rendite, Sparpläne und den Freistellungsauftrag** liefert (was PSD2 nicht unterstützt) und automatisch im Wealth Hub zusammengeführt wird.\n\nDetails im [Vergleich](https://github.com/FaserF/ha-fints#%EF%B8%8F-ha-fints-vs-ha-traderepublic).\n\nKlicken Sie auf **Absenden**, um dennoch nur mit **PSD2 Cash** fortzufahren."
+        "description": "Für **Trade Republic** wird die dedizierte Integration **[FaserF/ha-traderepublic]({tr_repo_url})** empfohlen, da sie das **vollständige Depot (ETFs, Aktien, Krypto), unrealisierte Rendite, Sparpläne und den Freistellungsauftrag** liefert (was PSD2 nicht unterstützt) und automatisch im Wealth Hub zusammengeführt wird.\n\nDetails im [Vergleich]({compare_url}).\n\nKlicken Sie auf **Absenden**, um dennoch nur mit **PSD2 Cash** fortzufahren."
       },
       "fints_setup": {
         "title": "FinTS 3.0 / HBCI Einrichtung",
-        "description": "Geben Sie Ihre Online-Banking-Zugangsdaten ein. Hilfe zu BLZ oder FinTS-Server-URL:\n- [Unterstützte Banken & Server-URLs](https://github.com/FaserF/ha-fints#-supported-banks)\n- [FinTS.org Offizielles Portal](https://www.fints.org/de/)\n\n**Tipps:** Verwenden Sie Ihren Online-Banking-Login / Legitimations-ID / VR-NetKey (meist **nicht** die IBAN). Lassen Sie **Kundennummer** leer, sofern nicht von Ihrer Bank verlangt.",
+        "description": "Geben Sie Ihre Online-Banking-Zugangsdaten ein. Hilfe zu BLZ oder FinTS-Server-URL:\n- [Unterstützte Banken & Server-URLs]({docs_url})\n- [FinTS.org Offizielles Portal]({fints_portal_url})\n\n**Tipps:** Verwenden Sie Ihren Online-Banking-Login / Legitimations-ID / VR-NetKey (meist **nicht** die IBAN). Lassen Sie **Kundennummer** leer, sofern nicht von Ihrer Bank verlangt.",
         "data": {
           "bank_code": "Bankleitzahl / BLZ (8-stellig, z. B. 50010517 für ING)",
           "login": "Anmeldename / Benutzername (oder Legitimations-ID)",
           "pin": "Online-Banking PIN / Passwort",
-          "server": "FinTS-Server-URL (https://...)",
+          "server": "FinTS-Server-URL (HTTPS)",
           "customer_id": "Kundennummer / Kunden-ID (optional)",
           "product_id": "FinTS Produkt-ID (vorausgefüllt — Standard belassen)"
         }
       },
       "eb_credentials": {
         "title": "PSD2 / Enable Banking Einrichtung",
-        "description": "1. Im [Enable Banking Control Panel](https://enablebanking.com/cp/applications) eine API-App mit Redirect-URL `enablebanking.com` anlegen und die `APP_ID.pem`-Datei herunterladen.\n2. `.pem`-Datei unten hochladen — die Application-ID wird automatisch aus dem Dateinamen erkannt.\n\nAnleitung: [SurfHost/ha-enablebanking Setup](https://github.com/SurfHost/ha-enablebanking#setup).",
+        "description": "1. Im [Enable Banking Control Panel]({cp_url}) eine API-App mit Redirect-URL `enablebanking.com` anlegen und die `APP_ID.pem`-Datei herunterladen.\n2. `.pem`-Datei unten hochladen — die Application-ID wird automatisch aus dem Dateinamen erkannt.\n\nAnleitung: [SurfHost/ha-enablebanking Setup]({guide_url}).",
         "data": {
           "eb_key_file": "Enable Banking Private Key (.pem) hochladen",
           "eb_app_id": "Application ID (automatisch aus Dateiname / bestehendem Eintrag)",
@@ -64,7 +64,7 @@
           "bank_code": "Bankleitzahl (BLZ)",
           "login": "Anmeldename / Legitimations-ID",
           "pin": "PIN / Online-Banking Passwort (optional)",
-          "server": "FinTS-Server-URL (z. B. https://...)",
+          "server": "FinTS-Server-URL (HTTPS)",
           "customer_id": "Kundennummer (optional)",
           "product_id": "FinTS Produkt-ID (optional)"
         }

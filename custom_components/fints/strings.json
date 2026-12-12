@@ -3,30 +3,30 @@
     "step": {
       "user": {
         "title": "Select Your Bank",
-        "description": "Choose your bank from **all supported institutions** (primary focus: DE & AT FinTS 3.0 banks + 2,500+ European PSD2 / Open Banking banks across DE, AT, NL, BE, FR, ES, GB, etc.).\n- FinTS BLZ & Server URL are pre-filled automatically.\n- If your bank or country is not listed, pick **Manual / Other Bank** or **Other European Bank (PSD2)**.\n\nDocumentation: [Supported Banks & Setup](https://github.com/FaserF/ha-fints#-supported-banks)",
+        "description": "Choose your bank from **all supported institutions** (primary focus: DE & AT FinTS 3.0 banks + 2,500+ European PSD2 / Open Banking banks across DE, AT, NL, BE, FR, ES, GB, etc.).\n- FinTS BLZ & Server URL are pre-filled automatically.\n- If your bank or country is not listed, pick **Manual / Other Bank** or **Other European Bank (PSD2)**.\n\nDocumentation: [Supported Banks & Setup]({docs_url})",
         "data": {
           "bank_selection": "Bank / Institution"
         }
       },
       "tr_hint": {
         "title": "Trade Republic — Recommended Integration",
-        "description": "For **Trade Republic**, the dedicated **[FaserF/ha-traderepublic](https://github.com/FaserF/ha-traderepublic)** integration is recommended because it provides **full Depot positions (ETFs, Stocks, Crypto), Unrealized PnL, Savings Plans, and Exemption Order** (which PSD2 does not support) and is automatically merged into the Wealth Hub.\n\nSee the [Comparison Table](https://github.com/FaserF/ha-fints#%EF%B8%8F-ha-fints-vs-ha-traderepublic) for details.\n\nClick **Submit** below if you still want to continue with **PSD2 Cash-only**."
+        "description": "For **Trade Republic**, the dedicated **[FaserF/ha-traderepublic]({tr_repo_url})** integration is recommended because it provides **full Depot positions (ETFs, Stocks, Crypto), Unrealized PnL, Savings Plans, and Exemption Order** (which PSD2 does not support) and is automatically merged into the Wealth Hub.\n\nSee the [Comparison Table]({compare_url}) for details.\n\nClick **Submit** below if you still want to continue with **PSD2 Cash-only**."
       },
       "fints_setup": {
         "title": "FinTS 3.0 / HBCI Setup",
-        "description": "Enter your online banking credentials. Need help finding your BLZ or FinTS Server URL?\n- [Supported Banks & Server URLs](https://github.com/FaserF/ha-fints#-supported-banks)\n- [FinTS.org Official Portal](https://www.fints.org/de/)\n\n**Tips:** Use your Online Banking Login / Legitimations-ID / VR-NetKey (usually **not** your IBAN). Leave **Customer ID** empty unless required by your bank, and keep the pre-filled **Product ID**.",
+        "description": "Enter your online banking credentials. Need help finding your BLZ or FinTS Server URL?\n- [Supported Banks & Server URLs]({docs_url})\n- [FinTS.org Official Portal]({fints_portal_url})\n\n**Tips:** Use your Online Banking Login / Legitimations-ID / VR-NetKey (usually **not** your IBAN). Leave **Customer ID** empty unless required by your bank, and keep the pre-filled **Product ID**.",
         "data": {
           "bank_code": "Bank Code / BLZ (8 digits, e.g. 50010517 for ING)",
           "login": "Online Banking Login / Username (or Legitimations-ID)",
           "pin": "Online Banking PIN / Password",
-          "server": "FinTS Server URL (https://...)",
+          "server": "FinTS Server URL (HTTPS)",
           "customer_id": "Customer ID / Kunden-ID (Optional — leave empty if unsure)",
           "product_id": "FinTS Product ID (Pre-filled — leave default)"
         }
       },
       "eb_credentials": {
         "title": "PSD2 / Enable Banking Setup",
-        "description": "1. Sign up at [Enable Banking Control Panel](https://enablebanking.com/cp/applications), create an API application with Redirect URL `enablebanking.com`, and download the `APP_ID.pem` key file.\n2. Upload the `.pem` file below — the Application ID is auto-detected from the filename (and existing keys are reused for additional banks).\n\nStep-by-step guide: [SurfHost/ha-enablebanking Setup](https://github.com/SurfHost/ha-enablebanking#setup).",
+        "description": "1. Sign up at [Enable Banking Control Panel]({cp_url}), create an API application with Redirect URL `enablebanking.com`, and download the `APP_ID.pem` key file.\n2. Upload the `.pem` file below — the Application ID is auto-detected from the filename (and existing keys are reused for additional banks).\n\nStep-by-step guide: [SurfHost/ha-enablebanking Setup]({guide_url}).",
         "data": {
           "eb_key_file": "Upload Enable Banking Private Key (.pem)",
           "eb_app_id": "Application ID (auto-filled from filename / existing entry)",

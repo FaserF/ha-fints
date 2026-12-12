@@ -193,7 +193,13 @@ class EnableBankingFlowMixin(_FlowBase):
             }
         )
         return self.async_show_form(
-            step_id="eb_credentials", data_schema=schema, errors=errors
+            step_id="eb_credentials",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders={
+                "cp_url": "https://enablebanking.com/cp/applications",
+                "guide_url": "https://github.com/SurfHost/ha-enablebanking#setup",
+            },
         )
 
     async def async_step_eb_select_bank(
