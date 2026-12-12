@@ -268,6 +268,9 @@ mock_submodule("homeassistant.helpers.config_validation")
 mock_submodule("homeassistant.helpers.device_registry")
 mock_submodule("homeassistant.helpers.entity_registry")
 mock_submodule("homeassistant.helpers.issue_registry")
+mock_submodule("homeassistant.helpers.event")
+mock_submodule("homeassistant.helpers.network")
+mock_submodule("homeassistant.helpers.aiohttp_client")
 mock_submodule("homeassistant.helpers.storage")
 mock_submodule("homeassistant.helpers.selector")
 mock_submodule("homeassistant.helpers.typing")
@@ -275,6 +278,7 @@ mock_submodule("homeassistant.components.sensor")
 mock_submodule("homeassistant.components.binary_sensor")
 mock_submodule("homeassistant.components.button")
 mock_submodule("homeassistant.components.repairs")
+mock_submodule("homeassistant.components.file_upload")
 
 ha_typing = sys.modules["homeassistant.helpers.typing"]
 ha_typing.ConfigType = dict[str, Any]
