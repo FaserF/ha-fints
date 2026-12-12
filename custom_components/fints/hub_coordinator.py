@@ -169,7 +169,11 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         own_names: set[str] = set()
 
         for entry_id, coord in bank_coords:
-            if included_ids is not None and entry_id not in included_ids:
+            if (
+                included_ids is not None
+                and entry_id not in included_ids
+                and getattr(coord, "connection_type", None) != "enable_banking"
+            ):
                 continue
             if not coord.data:
                 continue
