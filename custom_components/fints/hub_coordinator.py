@@ -161,7 +161,7 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         options = self._get_hub_options()
 
         bank_coords = self._get_bank_coordinators()
-        included_ids: list[str] | None = options.get(CONF_INCLUDED_FINTS_ENTRIES)
+        excluded_ids: set[str] = set(options.get("excluded_fints_entries") or [])
 
         merged_accounts: dict[str, dict[str, Any]] = {}
         merged_holdings: dict[str, dict[str, Any]] = {}
@@ -169,11 +169,7 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         own_names: set[str] = set()
 
         for entry_id, coord in bank_coords:
-            if (
-                included_ids is not None
-                and entry_id not in included_ids
-                and getattr(coord, "connection_type", None) != "enable_banking"
-            ):
+            if entry_id in excluded_ids:
                 continue
             if not coord.data:
                 continue
