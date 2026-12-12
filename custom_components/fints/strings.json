@@ -26,7 +26,7 @@
       },
       "eb_credentials": {
         "title": "PSD2 / Enable Banking Setup",
-        "description": "1. Sign up at [Enable Banking Control Panel](https://enablebanking.com/cp/applications), create an API application with Redirect URL `https://enablebanking.com/`, and download the `<app_id>.pem` key file.\n2. Upload the `.pem` file below — the Application ID is auto-detected from the filename (and existing keys are reused for additional banks).\n\nStep-by-step guide: [SurfHost/ha-enablebanking Setup](https://github.com/SurfHost/ha-enablebanking#setup).",
+        "description": "1. Sign up at [Enable Banking Control Panel](https://enablebanking.com/cp/applications), create an API application with Redirect URL `https://enablebanking.com/`, and download the `APP_ID.pem` key file.\n2. Upload the `.pem` file below — the Application ID is auto-detected from the filename (and existing keys are reused for additional banks).\n\nStep-by-step guide: [SurfHost/ha-enablebanking Setup](https://github.com/SurfHost/ha-enablebanking#setup).",
         "data": {
           "eb_key_file": "Upload Enable Banking Private Key (.pem)",
           "eb_app_id": "Application ID (auto-filled from filename / existing entry)",
