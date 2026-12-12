@@ -25,7 +25,7 @@ from .const import (
     DEFAULT_PRODUCT_ID,
     DEFAULT_TRANSACTION_DAYS,
 )
-from .helpers import fetch_fints_bank_extras, mask_iban, normalize_fints_tx
+from .helpers import fetch_fints_bank_extras, normalize_fints_tx
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -260,8 +260,8 @@ class FinTSClient:
                     raise
                 except Exception as err:
                     _LOGGER.warning(
-                        "Failed to fetch holdings for depot %s: %s",
-                        mask_iban(iban or account_number),
+                        "Failed to fetch holdings for depot (%s): %s",
+                        product_name or "Depot",
                         err,
                     )
 
@@ -311,7 +311,9 @@ class FinTSClient:
                 raise
             except Exception as err:
                 _LOGGER.warning(
-                    "Failed to fetch balance for account %s: %s", mask_iban(iban), err
+                    "Failed to fetch balance for %s: %s",
+                    product_name or acc_type or "account",
+                    err,
                 )
                 balance_status = f"error: {err}"
 
@@ -326,8 +328,8 @@ class FinTSClient:
                         tx_list = [normalize_fints_tx(tx, currency) for tx in raw_txs]
                 except (FinTSUnsupportedOperation, Exception) as err:
                     _LOGGER.debug(
-                        "Transactions not available or failed for account %s: %s",
-                        mask_iban(iban),
+                        "Transactions not available or failed for %s: %s",
+                        product_name or acc_type or "account",
                         err,
                     )
                 if not tx_list and any(
@@ -541,9 +543,7 @@ class FinTSClient:
                 self._sync_get_transactions, iban, start_date, end_date
             )
         except Exception as err:
-            _LOGGER.error(
-                "Failed to fetch transactions for %s: %s", mask_iban(iban), err
-            )
+            _LOGGER.error("Failed to fetch transactions: %s", err)
             raise HomeAssistantError(f"Failed to fetch transactions: {err}") from err
 
     def _sync_get_holdings(self, account_identifier: str) -> list[dict[str, Any]]:
