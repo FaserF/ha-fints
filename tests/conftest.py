@@ -328,6 +328,24 @@ coord_module.UpdateFailed = MockUpdateFailed
 entity_module = sys.modules["homeassistant.helpers.entity"]
 entity_module.Entity = MockEntity
 
+dr_module = sys.modules["homeassistant.helpers.device_registry"]
+dr_module.DeviceInfo = lambda **kwargs: dict(**kwargs)
+dr_module.ChildDeviceInfo = lambda **kwargs: dict(**kwargs)
+
+storage_module = sys.modules["homeassistant.helpers.storage"]
+storage_module.Store = lambda *a, **kw: MagicMock(
+    async_load=AsyncMock(return_value=None),
+    async_save=AsyncMock(return_value=None),
+)
+
+er_module = sys.modules["homeassistant.helpers.entity_registry"]
+er_module.async_get = MagicMock(
+    return_value=MagicMock(
+        async_get_entity_id=MagicMock(return_value=None),
+        async_get=MagicMock(return_value=None),
+    )
+)
+
 dev_reg = sys.modules["homeassistant.helpers.device_registry"]
 dev_reg.DeviceInfo = dict
 

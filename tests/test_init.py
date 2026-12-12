@@ -35,6 +35,10 @@ async def test_setup_and_unload_entry(mock_hass, mock_config_entry):
             "custom_components.fints.async_unload_services",
             AsyncMock(),
         ) as mock_unload_svc,
+        patch(
+            "custom_components.fints.hub_coordinator.FinTSPortfolioHubCoordinator.async_recompute",
+            AsyncMock(),
+        ),
     ):
         result = await async_setup_entry(mock_hass, mock_config_entry)
         assert result is True
