@@ -98,12 +98,18 @@ def parse_csv_transactions(
                 start_idx = idx
                 break
 
-    reader = csv.DictReader(io.StringIO("\n".join(lines[start_idx:])), delimiter=delimiter)
+    reader = csv.DictReader(
+        io.StringIO("\n".join(lines[start_idx:])), delimiter=delimiter
+    )
     results: list[dict[str, Any]] = []
     for row in reader:
-        norm_row = {str(k).strip().lower(): (v or "").strip() for k, v in row.items() if k}
+        norm_row = {
+            str(k).strip().lower(): (v or "").strip() for k, v in row.items() if k
+        }
         if source_type == "revolut_csv":
-            raw_date = norm_row.get("completed date") or norm_row.get("started date") or ""
+            raw_date = (
+                norm_row.get("completed date") or norm_row.get("started date") or ""
+            )
             raw_amt = norm_row.get("amount") or "0"
             purpose = norm_row.get("description") or ""
             applicant = norm_row.get("description") or ""
@@ -112,7 +118,11 @@ def parse_csv_transactions(
             raw_date = norm_row.get("buchung") or norm_row.get("valuta") or ""
             raw_amt = norm_row.get("betrag") or "0"
             purpose = norm_row.get("verwendungszweck") or ""
-            applicant = norm_row.get("auftraggeber/empfänger") or norm_row.get("auftraggeber/empfaenger") or ""
+            applicant = (
+                norm_row.get("auftraggeber/empfänger")
+                or norm_row.get("auftraggeber/empfaenger")
+                or ""
+            )
             currency = norm_row.get("währung") or norm_row.get("waehrung") or "EUR"
         else:
             raw_date = norm_row.get("date") or norm_row.get("buchung") or ""
@@ -263,7 +273,9 @@ class FinTSHistoryStore:
 
     def set_asset_override(self, identifier: str, asset_class: str) -> None:
         """Override asset class (etf, stock, crypto, other) for an ISIN/ticker."""
-        self.data["asset_overrides"][identifier.strip().upper()] = asset_class.strip().lower()
+        self.data["asset_overrides"][identifier.strip().upper()] = (
+            asset_class.strip().lower()
+        )
 
     def get_all_transactions(self) -> list[dict[str, Any]]:
         """Return all stored transactions sorted newest first."""

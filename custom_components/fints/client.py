@@ -325,7 +325,9 @@ class FinTSClient:
                             acc, start_date=tx_start, end_date=today
                         )
                         if isinstance(cc_txs, list):
-                            tx_list = [normalize_fints_tx(tx, currency) for tx in cc_txs]
+                            tx_list = [
+                                normalize_fints_tx(tx, currency) for tx in cc_txs
+                            ]
                     except (FinTSUnsupportedOperation, Exception):
                         pass
 

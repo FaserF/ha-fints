@@ -66,7 +66,12 @@ def classify_asset(
         return "etf"
 
     name_lower = str(position.get("name") or "").lower()
-    if any(kw in name_lower for kw in CRYPTO_KEYWORDS) or ticker in {"BTC", "ETH", "SOL", "XRP"}:
+    if any(kw in name_lower for kw in CRYPTO_KEYWORDS) or ticker in {
+        "BTC",
+        "ETH",
+        "SOL",
+        "XRP",
+    }:
         return "crypto"
     if any(kw in name_lower for kw in ETF_KEYWORDS):
         return "etf"
@@ -89,7 +94,9 @@ def _normalize_fints_holdings(
             unit_price = float(h.get("market_value") or 0.0)
             market_val = float(h.get("total_value") or (pieces * unit_price))
             acq_price = float(h.get("acquisition_price") or 0.0)
-            invested = pieces * acq_price if (pieces > 0 and acq_price > 0) else market_val
+            invested = (
+                pieces * acq_price if (pieces > 0 and acq_price > 0) else market_val
+            )
             pnl = float(h.get("profit_loss") or (market_val - invested))
             pnl_pct = float(
                 h.get("profit_loss_percent")
@@ -188,13 +195,21 @@ def resolve_account_interest_rate(
 
 def _top_and_flop(
     positions: list[dict[str, Any]],
-) -> tuple[dict[str, Any] | None, dict[str, Any] | None, list[dict[str, Any]], list[dict[str, Any]]]:
+) -> tuple[
+    dict[str, Any] | None,
+    dict[str, Any] | None,
+    list[dict[str, Any]],
+    list[dict[str, Any]],
+]:
     """Compute top/flop single mover and top-5/flop-5 lists by return %."""
     if not positions:
         return None, None, [], []
     ranked_desc = sorted(
         positions,
-        key=lambda p: (float(p.get("profit_loss_percent") or 0.0), float(p.get("profit_loss") or 0.0)),
+        key=lambda p: (
+            float(p.get("profit_loss_percent") or 0.0),
+            float(p.get("profit_loss") or 0.0),
+        ),
         reverse=True,
     )
     ranked_asc = list(reversed(ranked_desc))
@@ -213,14 +228,18 @@ def compute_portfolio_analytics(
 ) -> dict[str, Any]:
     """Aggregate cash, depots, asset classes, interest, and Top/Flop movers across all sources."""
     fints_cash = sum(float(a.get("balance") or 0.0) for a in fints_accounts.values())
-    fints_depot = sum(float(d.get("total_value") or 0.0) for d in fints_holdings_accounts.values())
+    fints_depot = sum(
+        float(d.get("total_value") or 0.0) for d in fints_holdings_accounts.values()
+    )
 
     cash_accounts: list[dict[str, Any]] = []
     for key, a in fints_accounts.items():
         acc_name = str(a.get("product_name") or a.get("iban") or key)
         bank_name = str(a.get("bank_name") or "FinTS")
         bal = round(float(a.get("balance") or 0.0), 2)
-        cat = classify_cash_account_type(acc_name, bank_name, str(a.get("account_type") or ""))
+        cat = classify_cash_account_type(
+            acc_name, bank_name, str(a.get("account_type") or "")
+        )
         rate, rate_src = resolve_account_interest_rate(
             acc_name, bank_name, a.get("interest_rate"), ecb_deposit_rate
         )
@@ -242,7 +261,9 @@ def compute_portfolio_analytics(
             acc_name = str(ext_acc.get("name") or "External Cash")
             broker = str(ext_acc.get("broker") or "External")
             bal = round(float(ext_acc.get("balance") or 0.0), 2)
-            cat = classify_cash_account_type(acc_name, broker, str(ext_acc.get("account_category") or ""))
+            cat = classify_cash_account_type(
+                acc_name, broker, str(ext_acc.get("account_category") or "")
+            )
             rate, rate_src = resolve_account_interest_rate(
                 acc_name, broker, ext_acc.get("interest_rate"), ecb_deposit_rate
             )
@@ -313,23 +334,33 @@ def compute_portfolio_analytics(
     other_total = sum(float(p["market_value"]) for p in by_class["other"])
 
     total_cash = fints_cash + ext_cash + manual_cash
-    total_depot = fints_depot + float(external_data.get("total_depot") or 0.0) + manual_depot
+    total_depot = (
+        fints_depot + float(external_data.get("total_depot") or 0.0) + manual_depot
+    )
     net_worth = total_cash + total_depot + manual_other
     inflation_adj = net_worth / (1.0 + max(inflation_rate, 0.0) / 100.0)
 
     by_cash_category: dict[str, float] = defaultdict(float)
     expected_annual_interest = 0.0
     for ca in cash_accounts:
-        by_cash_category[str(ca.get("account_category") or "girokonto")] += float(ca.get("balance") or 0.0)
+        by_cash_category[str(ca.get("account_category") or "girokonto")] += float(
+            ca.get("balance") or 0.0
+        )
         expected_annual_interest += float(ca.get("annual_interest") or 0.0)
 
     expected_monthly_interest = expected_annual_interest / 12.0
-    weighted_cash_rate = (expected_annual_interest / total_cash * 100.0) if total_cash > 0 else 0.0
+    weighted_cash_rate = (
+        (expected_annual_interest / total_cash * 100.0) if total_cash > 0 else 0.0
+    )
     real_cash_yield = weighted_cash_rate - inflation_rate
 
-    top_stock, flop_stock, top_5_stocks, flop_5_stocks = _top_and_flop(by_class["stock"])
+    top_stock, flop_stock, top_5_stocks, flop_5_stocks = _top_and_flop(
+        by_class["stock"]
+    )
     top_etf, flop_etf, top_5_etfs, flop_5_etfs = _top_and_flop(by_class["etf"])
-    top_crypto, flop_crypto, top_5_crypto, flop_5_crypto = _top_and_flop(by_class["crypto"])
+    top_crypto, flop_crypto, top_5_crypto, flop_5_crypto = _top_and_flop(
+        by_class["crypto"]
+    )
 
     ex_limit = float(external_data.get("exemption_limit") or 0.0)
     ex_used = float(external_data.get("exemption_used") or 0.0)

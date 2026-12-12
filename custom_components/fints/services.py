@@ -72,7 +72,15 @@ UPSERT_MANUAL_ACCOUNT_SCHEMA = vol.Schema(
         vol.Required("name"): cv.string,
         vol.Required("balance"): vol.Coerce(float),
         vol.Optional("account_type", default="girokonto"): vol.In(
-            ["cash", "girokonto", "tagesgeld", "festgeld", "verrechnungskonto", "depot", "other"]
+            [
+                "cash",
+                "girokonto",
+                "tagesgeld",
+                "festgeld",
+                "verrechnungskonto",
+                "depot",
+                "other",
+            ]
         ),
         vol.Optional("currency", default="EUR"): cv.string,
         vol.Optional("iban", default=""): cv.string,

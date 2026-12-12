@@ -224,7 +224,12 @@ def test_discovery_and_portfolio_analytics() -> None:
     assert portfolio["top_stock"]["ticker"] == "AAPL"
     assert portfolio["flop_stock"]["ticker"] == "CVX"
     assert portfolio["exemption_order_remaining"] == 750.0
-    assert classify_asset({"isin": "IE00B4L5Y983", "name": "Test"}, {"IE00B4L5Y983": "stock"}) == "stock"
+    assert (
+        classify_asset(
+            {"isin": "IE00B4L5Y983", "name": "Test"}, {"IE00B4L5Y983": "stock"}
+        )
+        == "stock"
+    )
 
 
 def test_default_enabled_vs_disabled_entities() -> None:
@@ -233,10 +238,14 @@ def test_default_enabled_vs_disabled_entities() -> None:
     assert by_key["aggregated_net_worth"].entity_registry_enabled_default is True
     assert by_key["monthly_savings_rate"].entity_registry_enabled_default is True
     assert by_key["top_stock"].entity_registry_enabled_default is True
-    assert by_key["inflation_adjusted_net_worth"].entity_registry_enabled_default is False
+    assert (
+        by_key["inflation_adjusted_net_worth"].entity_registry_enabled_default is False
+    )
     assert by_key["budget_total_remaining"].entity_registry_enabled_default is False
     assert by_key["subscriptions_monthly_cost"].entity_registry_enabled_default is False
-    assert by_key["aggregated_transaction_count"].entity_registry_enabled_default is False
+    assert (
+        by_key["aggregated_transaction_count"].entity_registry_enabled_default is False
+    )
 
 
 async def test_history_store_upsert_dedup() -> None:
@@ -244,7 +253,12 @@ async def test_history_store_upsert_dedup() -> None:
     hass = MagicMock()
     store = FinTSHistoryStore(hass, "entry_1")
     txs = [
-        {"date": "2026-12-01", "amount": -10.0, "purpose": "Coffee", "applicant_name": "Cafe"}
+        {
+            "date": "2026-12-01",
+            "amount": -10.0,
+            "purpose": "Coffee",
+            "applicant_name": "Cafe",
+        }
     ]
     assert store.upsert_transactions("DE51", txs) == 1
     assert store.upsert_transactions("DE51", txs) == 0
@@ -271,12 +285,20 @@ async def test_discover_nginx_wealth_ui() -> None:
     class _FakeSession:
         def get(self, url: str, **_kwargs: object) -> _FakeResp:
             if url.endswith("/addons"):
-                return _FakeResp({"data": {"addons": [{"slug": "605cee21_nginx", "state": "started"}]}})
+                return _FakeResp(
+                    {
+                        "data": {
+                            "addons": [{"slug": "605cee21_nginx", "state": "started"}]
+                        }
+                    }
+                )
             return _FakeResp(
                 {
                     "data": {
                         "ingress_entry": "/api/hassio_ingress/abc123",
-                        "options": {"wealth_ui": {"enabled": True, "base_path": "/wealth"}},
+                        "options": {
+                            "wealth_ui": {"enabled": True, "base_path": "/wealth"}
+                        },
                     }
                 }
             )
@@ -284,8 +306,14 @@ async def test_discover_nginx_wealth_ui() -> None:
     hass = MagicMock()
     with (
         patch.dict("os.environ", {"SUPERVISOR_TOKEN": "tok"}),
-        patch("custom_components.fints.discovery.async_get_clientsession", return_value=_FakeSession()),
-        patch("custom_components.fints.discovery.get_url", return_value="https://ha.example.com"),
+        patch(
+            "custom_components.fints.discovery.async_get_clientsession",
+            return_value=_FakeSession(),
+        ),
+        patch(
+            "custom_components.fints.discovery.get_url",
+            return_value="https://ha.example.com",
+        ),
     ):
         url = await async_discover_nginx_wealth_ui(hass)
     assert url == "https://ha.example.com/api/hassio_ingress/abc123/wealth/"

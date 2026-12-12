@@ -115,7 +115,9 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             try:
                 fetched_at = datetime.fromisoformat(str(cache["fetched_at"]))
                 if now - fetched_at < INFLATION_CACHE_TTL:
-                    return float(cache["rate"]), str(cache.get("source") or f"{source_label} (cached)")
+                    return float(cache["rate"]), str(
+                        cache.get("source") or f"{source_label} (cached)"
+                    )
             except (TypeError, ValueError) as err:
                 _LOGGER.debug("Invalid %s cache timestamp: %s", cache_key, err)
 
@@ -250,7 +252,9 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self.hass,
                 host=str(options.get(CONF_MARIADB_HOST, DEFAULT_MARIADB_HOST)),
                 port=int(options.get(CONF_MARIADB_PORT, DEFAULT_MARIADB_PORT)),
-                database=str(options.get(CONF_MARIADB_DATABASE, DEFAULT_MARIADB_DATABASE)),
+                database=str(
+                    options.get(CONF_MARIADB_DATABASE, DEFAULT_MARIADB_DATABASE)
+                ),
                 user=str(options.get(CONF_MARIADB_USER, DEFAULT_MARIADB_USER)),
                 password=str(options.get(CONF_MARIADB_PASSWORD, "")),
                 portfolio=portfolio,
@@ -265,9 +269,7 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         payload = {
             "portfolio": portfolio,
             "analytics": analytics,
-            "manual_accounts": dict(
-                self.history_store.data.get("manual_accounts", {})
-            ),
+            "manual_accounts": dict(self.history_store.data.get("manual_accounts", {})),
             "snapshots_30d": self.history_store.get_recent_snapshots(30),
             "inflation_source": inflation_source,
         }

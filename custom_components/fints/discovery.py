@@ -172,7 +172,9 @@ def _collect_traderepublic(hass: HomeAssistant) -> dict[str, Any]:
         result["discovered"] = True
         cash = _to_float(_get_field(data, "available_cash", "cash", default=0.0))
         net_val = _to_float(_get_field(data, "net_value", "total_value", default=0.0))
-        invested = _to_float(_get_field(data, "invested_capital", "invested", default=0.0))
+        invested = _to_float(
+            _get_field(data, "invested_capital", "invested", default=0.0)
+        )
         ex_limit = _to_float(_get_field(data, "exemption_total", default=0.0))
         ex_used = _to_float(_get_field(data, "exemption_used", default=0.0))
 
@@ -184,10 +186,7 @@ def _collect_traderepublic(hass: HomeAssistant) -> dict[str, Any]:
         else:
             iterable = []
 
-        positions = [
-            _normalize_position(pos, "Trade Republic")
-            for pos in iterable
-        ]
+        positions = [_normalize_position(pos, "Trade Republic") for pos in iterable]
         depot_val = (
             sum(p["market_value"] for p in positions)
             if positions
@@ -235,7 +234,9 @@ def _collect_trading212(hass: HomeAssistant) -> dict[str, Any]:
         if data is None:
             continue
         result["discovered"] = True
-        cash_free = _to_float(_get_field(data, "cash_available", "free_cash", default=0.0))
+        cash_free = _to_float(
+            _get_field(data, "cash_available", "free_cash", default=0.0)
+        )
         cash_pies = _to_float(_get_field(data, "cash_in_pies", default=0.0))
         cash = cash_free + cash_pies
         invested = _to_float(_get_field(data, "invested", default=0.0))
@@ -358,7 +359,9 @@ async def async_discover_nginx_wealth_ui(hass: HomeAssistant) -> str | None:
             wealth_cfg = info.get("options", {}).get("wealth_ui")
             if isinstance(wealth_cfg, dict) and wealth_cfg.get("enabled"):
                 ingress_entry = str(info.get("ingress_entry") or "").rstrip("/")
-                base_path = "/" + str(wealth_cfg.get("base_path") or "wealth").strip("/")
+                base_path = "/" + str(wealth_cfg.get("base_path") or "wealth").strip(
+                    "/"
+                )
                 if ingress_entry:
                     rel_url = f"{ingress_entry}{base_path}/"
                     try:

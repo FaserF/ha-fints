@@ -50,7 +50,9 @@ class FinTSDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         """Initialize the banking coordinator."""
         self.entry = entry
-        self.connection_type = str(entry.data.get(CONF_CONNECTION_TYPE, CONNECTION_TYPE_FINTS))
+        self.connection_type = str(
+            entry.data.get(CONF_CONNECTION_TYPE, CONNECTION_TYPE_FINTS)
+        )
         default_interval = (
             DEFAULT_PSD2_SCAN_INTERVAL
             if self.connection_type == CONNECTION_TYPE_ENABLE_BANKING

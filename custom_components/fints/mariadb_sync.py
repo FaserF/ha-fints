@@ -228,7 +228,10 @@ def _sync_to_mariadb(
                 cur.executemany(
                     "INSERT INTO fints_category_rules (pattern, category) VALUES (%s, %s)",
                     [
-                        (str(r.get("pattern") or "")[:128], str(r.get("category") or "")[:64])
+                        (
+                            str(r.get("pattern") or "")[:128],
+                            str(r.get("category") or "")[:64],
+                        )
                         for r in category_rules
                         if r.get("pattern") and r.get("category")
                     ],

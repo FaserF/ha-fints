@@ -108,12 +108,22 @@ ANALYTICS_SENSOR_DESCRIPTIONS: tuple[FinTSAnalyticsSensorDescription, ...] = (
             "girokonto_total": d.get("portfolio", {}).get("girokonto_total"),
             "tagesgeld_total": d.get("portfolio", {}).get("tagesgeld_total"),
             "festgeld_total": d.get("portfolio", {}).get("festgeld_total"),
-            "verrechnungskonto_total": d.get("portfolio", {}).get("verrechnungskonto_total"),
+            "verrechnungskonto_total": d.get("portfolio", {}).get(
+                "verrechnungskonto_total"
+            ),
             "ecb_deposit_rate": d.get("portfolio", {}).get("ecb_deposit_rate"),
-            "expected_annual_interest": d.get("portfolio", {}).get("expected_annual_interest"),
-            "expected_monthly_interest": d.get("portfolio", {}).get("expected_monthly_interest"),
-            "weighted_cash_interest_rate": d.get("portfolio", {}).get("weighted_cash_interest_rate"),
-            "real_cash_yield_percent": d.get("portfolio", {}).get("real_cash_yield_percent"),
+            "expected_annual_interest": d.get("portfolio", {}).get(
+                "expected_annual_interest"
+            ),
+            "expected_monthly_interest": d.get("portfolio", {}).get(
+                "expected_monthly_interest"
+            ),
+            "weighted_cash_interest_rate": d.get("portfolio", {}).get(
+                "weighted_cash_interest_rate"
+            ),
+            "real_cash_yield_percent": d.get("portfolio", {}).get(
+                "real_cash_yield_percent"
+            ),
             "cash_accounts": d.get("portfolio", {}).get("cash_accounts", []),
             "external_brokers": d.get("portfolio", {}).get("external_brokers", {}),
             "manual_accounts": d.get("manual_accounts", {}),
@@ -129,9 +139,15 @@ ANALYTICS_SENSOR_DESCRIPTIONS: tuple[FinTSAnalyticsSensorDescription, ...] = (
         entity_registry_enabled_default=True,
         value_fn=lambda d: d.get("portfolio", {}).get("expected_annual_interest"),
         attrs_fn=lambda d: {
-            "expected_monthly_interest": d.get("portfolio", {}).get("expected_monthly_interest"),
-            "weighted_cash_interest_rate": d.get("portfolio", {}).get("weighted_cash_interest_rate"),
-            "real_cash_yield_percent": d.get("portfolio", {}).get("real_cash_yield_percent"),
+            "expected_monthly_interest": d.get("portfolio", {}).get(
+                "expected_monthly_interest"
+            ),
+            "weighted_cash_interest_rate": d.get("portfolio", {}).get(
+                "weighted_cash_interest_rate"
+            ),
+            "real_cash_yield_percent": d.get("portfolio", {}).get(
+                "real_cash_yield_percent"
+            ),
             "ecb_deposit_rate": d.get("portfolio", {}).get("ecb_deposit_rate"),
         },
     ),
@@ -148,7 +164,9 @@ ANALYTICS_SENSOR_DESCRIPTIONS: tuple[FinTSAnalyticsSensorDescription, ...] = (
             "by_broker": d.get("portfolio", {}).get("by_broker", {}),
             "total_invested": d.get("portfolio", {}).get("total_invested"),
             "unrealized_pnl": d.get("portfolio", {}).get("unrealized_pnl"),
-            "unrealized_pnl_percent": d.get("portfolio", {}).get("unrealized_pnl_percent"),
+            "unrealized_pnl_percent": d.get("portfolio", {}).get(
+                "unrealized_pnl_percent"
+            ),
             "positions_count": d.get("portfolio", {}).get("positions_count"),
         },
     ),
@@ -215,7 +233,9 @@ ANALYTICS_SENSOR_DESCRIPTIONS: tuple[FinTSAnalyticsSensorDescription, ...] = (
         attrs_fn=lambda d: {
             "window": d.get("analytics", {}).get("window"),
             "current_month_income": d.get("analytics", {}).get("current_month_income"),
-            "excluded_internal_transfers": d.get("analytics", {}).get("excluded_internal_transfers"),
+            "excluded_internal_transfers": d.get("analytics", {}).get(
+                "excluded_internal_transfers"
+            ),
         },
     ),
     FinTSAnalyticsSensorDescription(
@@ -229,10 +249,16 @@ ANALYTICS_SENSOR_DESCRIPTIONS: tuple[FinTSAnalyticsSensorDescription, ...] = (
         value_fn=lambda d: d.get("analytics", {}).get("monthly_expenses"),
         attrs_fn=lambda d: {
             "window": d.get("analytics", {}).get("window"),
-            "current_month_expenses": d.get("analytics", {}).get("current_month_expenses"),
+            "current_month_expenses": d.get("analytics", {}).get(
+                "current_month_expenses"
+            ),
             "by_category": d.get("analytics", {}).get("by_category", {}),
-            "excluded_internal_transfers": d.get("analytics", {}).get("excluded_internal_transfers"),
-            "recent_transactions": d.get("analytics", {}).get("recent_transactions", []),
+            "excluded_internal_transfers": d.get("analytics", {}).get(
+                "excluded_internal_transfers"
+            ),
+            "recent_transactions": d.get("analytics", {}).get(
+                "recent_transactions", []
+            ),
         },
     ),
     FinTSAnalyticsSensorDescription(
@@ -427,13 +453,17 @@ def build_analytics_sensors(
     version: str,
 ) -> list[SensorEntity]:
     """Create central Wealth & Portfolio Hub sensors once across all FinTS entries."""
-    hass = entry._hass if hasattr(entry, "_hass") else getattr(_coordinator, "hass", None)
+    hass = (
+        entry._hass if hasattr(entry, "_hass") else getattr(_coordinator, "hass", None)
+    )
     if hass is None:
         return []
     domain_data = hass.data.get(DOMAIN, {})
     if domain_data.get(HUB_ENTITIES_ADDED_KEY):
         return []
-    hub_coord: FinTSPortfolioHubCoordinator | None = domain_data.get(HUB_COORDINATOR_KEY)
+    hub_coord: FinTSPortfolioHubCoordinator | None = domain_data.get(
+        HUB_COORDINATOR_KEY
+    )
     if hub_coord is None:
         return []
 

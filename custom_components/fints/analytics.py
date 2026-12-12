@@ -31,14 +31,100 @@ INTERNAL_TRANSFER_KEYWORDS = (
 
 DEFAULT_CATEGORY_RULES: list[tuple[str, tuple[str, ...]]] = [
     ("Salary", ("gehalt", "lohn", "salary", "payroll", "bezüge", "entgelt")),
-    ("Housing", ("miete", "rent", "hausverwaltung", "nebenkosten", "wohnung", "strom", "gas", "stadtwerke")),
-    ("Groceries", ("rewe", "edeka", "aldi", "lidl", "kaufland", "penny", "netto", "norma", "tegut", "denns")),
-    ("Dining", ("lieferando", "uber eats", "wolt", "restaurant", "cafe", "bäckerei", "mcdonald", "burger", "pizza")),
-    ("Transport", ("deutsche bahn", "db vertrieb", "mvg", "tankstelle", "aral", "shell", "esso", "uber", "bolt", "deutschlandticket")),
-    ("Subscriptions", ("netflix", "spotify", "apple.com", "google *", "amazon prime", "youtube", "disney", "icloud", "chatgpt", "openai", "gym", "fitness")),
-    ("Investments", ("sparplan", "wertpapier", "etf", "depot", "dividende", "ausschüttung")),
-    ("Shopping", ("amazon", "paypal", "zalando", "ikea", "mediamarkt", "saturn", "apple store")),
-    ("Insurance", ("versicherung", "allianz", "huk", "axa", "ergo", "techniker krankenkasse", "aok")),
+    (
+        "Housing",
+        (
+            "miete",
+            "rent",
+            "hausverwaltung",
+            "nebenkosten",
+            "wohnung",
+            "strom",
+            "gas",
+            "stadtwerke",
+        ),
+    ),
+    (
+        "Groceries",
+        (
+            "rewe",
+            "edeka",
+            "aldi",
+            "lidl",
+            "kaufland",
+            "penny",
+            "netto",
+            "norma",
+            "tegut",
+            "denns",
+        ),
+    ),
+    (
+        "Dining",
+        (
+            "lieferando",
+            "uber eats",
+            "wolt",
+            "restaurant",
+            "cafe",
+            "bäckerei",
+            "mcdonald",
+            "burger",
+            "pizza",
+        ),
+    ),
+    (
+        "Transport",
+        (
+            "deutsche bahn",
+            "db vertrieb",
+            "mvg",
+            "tankstelle",
+            "aral",
+            "shell",
+            "esso",
+            "uber",
+            "bolt",
+            "deutschlandticket",
+        ),
+    ),
+    (
+        "Subscriptions",
+        (
+            "netflix",
+            "spotify",
+            "apple.com",
+            "google *",
+            "amazon prime",
+            "youtube",
+            "disney",
+            "icloud",
+            "chatgpt",
+            "openai",
+            "gym",
+            "fitness",
+        ),
+    ),
+    (
+        "Investments",
+        ("sparplan", "wertpapier", "etf", "depot", "dividende", "ausschüttung"),
+    ),
+    (
+        "Shopping",
+        ("amazon", "paypal", "zalando", "ikea", "mediamarkt", "saturn", "apple store"),
+    ),
+    (
+        "Insurance",
+        (
+            "versicherung",
+            "allianz",
+            "huk",
+            "axa",
+            "ergo",
+            "techniker krankenkasse",
+            "aok",
+        ),
+    ),
     ("Telecom", ("telekom", "vodafone", "o2", "telefonica", "1&1", "congstar")),
 ]
 
@@ -49,9 +135,7 @@ def is_internal_transfer(
     own_names: set[str] | None = None,
 ) -> bool:
     """Return True if a transaction is an internal transfer between own accounts or brokers."""
-    haystack = (
-        f"{tx.get('purpose', '')} {tx.get('applicant_name', '')}".lower().strip()
-    )
+    haystack = f"{tx.get('purpose', '')} {tx.get('applicant_name', '')}".lower().strip()
     compact = haystack.replace(" ", "").upper()
     tx_account = str(tx.get("account_id") or "").replace(" ", "").upper()
 
@@ -64,7 +148,9 @@ def is_internal_transfer(
     if applicant_norm and own_names:
         for owner in own_names:
             owner_norm = " ".join(owner.lower().split())
-            if owner_norm and (applicant_norm == owner_norm or owner_norm in applicant_norm):
+            if owner_norm and (
+                applicant_norm == owner_norm or owner_norm in applicant_norm
+            ):
                 return True
 
     return any(kw in haystack for kw in INTERNAL_TRANSFER_KEYWORDS)
@@ -238,9 +324,13 @@ def compute_cashflow_analytics(
         if not in_30d and not in_month:
             continue
 
-        internal = str(tx.get("id") or "") in matched_ids or is_internal_transfer(tx, own_ibans, own_names)
+        internal = str(tx.get("id") or "") in matched_ids or is_internal_transfer(
+            tx, own_ibans, own_names
+        )
         amount = float(tx.get("amount") or 0.0)
-        category = categorize_transaction(tx, custom_rules) if not internal else "Internal"
+        category = (
+            categorize_transaction(tx, custom_rules) if not internal else "Internal"
+        )
 
         if in_30d:
             tx_count_30d += 1
@@ -297,7 +387,9 @@ def compute_cashflow_analytics(
         "excluded_internal_transfers": excluded_30d,
         "by_category": {
             k: round(v, 2)
-            for k, v in sorted(by_category_30d.items(), key=lambda i: i[1], reverse=True)
+            for k, v in sorted(
+                by_category_30d.items(), key=lambda i: i[1], reverse=True
+            )
         },
         "budget_total_limit": round(total_budget_limit, 2),
         "budget_total_spent": round(total_budget_spent, 2),

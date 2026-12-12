@@ -124,16 +124,22 @@ class FinTSConfigFlow(EnableBankingFlowMixin, config_entries.ConfigFlow, domain=
     ) -> config_entries.ConfigFlowResult:
         """Let the user pick a FinTS bank preset to pre-fill BLZ & server URL."""
         if user_input is not None:
-            preset = FINTS_PRESET_MAP.get(str(user_input.get("fints_bank_preset", "manual")))
+            preset = FINTS_PRESET_MAP.get(
+                str(user_input.get("fints_bank_preset", "manual"))
+            )
             self._fints_preset_blz = preset.bank_code if preset else ""
             self._fints_preset_server = preset.server if preset else ""
             return await self.async_step_fints_setup()
-        opts = [SelectOptionDict(value=p.key, label=p.label) for p in FINTS_BANK_PRESETS]
-        schema = vol.Schema({
-            vol.Required("fints_bank_preset", default="ing"): SelectSelector(
-                SelectSelectorConfig(options=opts, mode=SelectSelectorMode.DROPDOWN)
-            )
-        })
+        opts = [
+            SelectOptionDict(value=p.key, label=p.label) for p in FINTS_BANK_PRESETS
+        ]
+        schema = vol.Schema(
+            {
+                vol.Required("fints_bank_preset", default="ing"): SelectSelector(
+                    SelectSelectorConfig(options=opts, mode=SelectSelectorMode.DROPDOWN)
+                )
+            }
+        )
         return self.async_show_form(step_id="fints_bank_select", data_schema=schema)
 
     async def async_step_fints_setup(
@@ -438,15 +444,13 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
             if e.disabled_by is None
         ]
         if fints_entries:
-            detected_labels.extend(e.title or f"FinTS ({e.entry_id[:6]})" for e in fints_entries)
+            detected_labels.extend(
+                e.title or f"FinTS ({e.entry_id[:6]})" for e in fints_entries
+            )
         if tr_entries:
-            detected_labels.extend(
-                e.title or "Trade Republic" for e in tr_entries
-            )
+            detected_labels.extend(e.title or "Trade Republic" for e in tr_entries)
         if t212_entries:
-            detected_labels.extend(
-                e.title or "Trading 212" for e in t212_entries
-            )
+            detected_labels.extend(e.title or "Trading 212" for e in t212_entries)
         detected_summary = (
             ", ".join(detected_labels) if detected_labels else "None detected"
         )
@@ -489,13 +493,29 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
         }
         opts = self._config_entry.options
         if fints_options:
-            schema_dict[vol.Optional(CONF_INCLUDED_FINTS_ENTRIES, default=default_included)] = SelectSelector(
-                SelectSelectorConfig(options=fints_options, multiple=True, mode=SelectSelectorMode.DROPDOWN)
+            schema_dict[
+                vol.Optional(CONF_INCLUDED_FINTS_ENTRIES, default=default_included)
+            ] = SelectSelector(
+                SelectSelectorConfig(
+                    options=fints_options,
+                    multiple=True,
+                    mode=SelectSelectorMode.DROPDOWN,
+                )
             )
         if tr_entries:
-            schema_dict[vol.Optional(CONF_DISCOVER_TRADEREPUBLIC, default=opts.get(CONF_DISCOVER_TRADEREPUBLIC, True))] = bool
+            schema_dict[
+                vol.Optional(
+                    CONF_DISCOVER_TRADEREPUBLIC,
+                    default=opts.get(CONF_DISCOVER_TRADEREPUBLIC, True),
+                )
+            ] = bool
         if t212_entries:
-            schema_dict[vol.Optional(CONF_DISCOVER_TRADING212, default=opts.get(CONF_DISCOVER_TRADING212, True))] = bool
+            schema_dict[
+                vol.Optional(
+                    CONF_DISCOVER_TRADING212,
+                    default=opts.get(CONF_DISCOVER_TRADING212, True),
+                )
+            ] = bool
 
         current_inflation_mode = opts.get(CONF_INFLATION_MODE, DEFAULT_INFLATION_MODE)
         current_inflation_rate = opts.get(CONF_INFLATION_RATE, DEFAULT_INFLATION_RATE)
@@ -508,7 +528,9 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
                 if isinstance(cached, dict) and "rate" in cached:
                     current_inflation_rate = float(cached["rate"])
 
-        schema_dict[vol.Optional(CONF_INFLATION_MODE, default=current_inflation_mode)] = SelectSelector(
+        schema_dict[
+            vol.Optional(CONF_INFLATION_MODE, default=current_inflation_mode)
+        ] = SelectSelector(
             SelectSelectorConfig(
                 options=[
                     SelectOptionDict(value="auto", label="Auto (ECB Germany HICP)"),
@@ -517,11 +539,20 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
                 mode=SelectSelectorMode.DROPDOWN,
             )
         )
-        schema_dict[vol.Optional(CONF_INFLATION_RATE, default=current_inflation_rate)] = vol.All(
-            vol.Coerce(float), vol.Range(min=0.0, max=50.0)
-        )
-        schema_dict[vol.Optional(CONF_ENABLE_GRANULAR_ENTITIES, default=opts.get(CONF_ENABLE_GRANULAR_ENTITIES, False))] = bool
-        schema_dict[vol.Optional(CONF_MARIADB_ENABLED, default=opts.get(CONF_MARIADB_ENABLED, False))] = bool
+        schema_dict[
+            vol.Optional(CONF_INFLATION_RATE, default=current_inflation_rate)
+        ] = vol.All(vol.Coerce(float), vol.Range(min=0.0, max=50.0))
+        schema_dict[
+            vol.Optional(
+                CONF_ENABLE_GRANULAR_ENTITIES,
+                default=opts.get(CONF_ENABLE_GRANULAR_ENTITIES, False),
+            )
+        ] = bool
+        schema_dict[
+            vol.Optional(
+                CONF_MARIADB_ENABLED, default=opts.get(CONF_MARIADB_ENABLED, False)
+            )
+        ] = bool
         schema_dict[
             vol.Optional(
                 CONF_MARIADB_HOST,

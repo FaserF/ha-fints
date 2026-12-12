@@ -125,13 +125,27 @@ class EnableBankingClient:
                 raw = await resp.json(content_type=None)
                 if resp.status == 429:
                     retry_after = resp.headers.get("Retry-After", "later")
-                    raise UpdateFailed(f"Enable Banking PSD2 rate limit hit (retry after {retry_after})")
+                    raise UpdateFailed(
+                        f"Enable Banking PSD2 rate limit hit (retry after {retry_after})"
+                    )
                 if resp.status in (401, 403):
-                    msg = raw.get("message") if isinstance(raw, dict) else f"HTTP {resp.status}"
-                    raise ConfigEntryAuthFailed(f"Enable Banking auth/consent error: {msg}")
+                    msg = (
+                        raw.get("message")
+                        if isinstance(raw, dict)
+                        else f"HTTP {resp.status}"
+                    )
+                    raise ConfigEntryAuthFailed(
+                        f"Enable Banking auth/consent error: {msg}"
+                    )
                 if resp.status >= 400:
-                    msg = raw.get("message") if isinstance(raw, dict) else f"HTTP {resp.status}"
-                    raise UpdateFailed(f"Enable Banking API error ({resp.status}): {msg}")
+                    msg = (
+                        raw.get("message")
+                        if isinstance(raw, dict)
+                        else f"HTTP {resp.status}"
+                    )
+                    raise UpdateFailed(
+                        f"Enable Banking API error ({resp.status}): {msg}"
+                    )
                 return raw
         except (ConfigEntryAuthFailed, UpdateFailed):
             raise
@@ -140,7 +154,9 @@ class EnableBankingClient:
 
     async def async_get_aspsps(self, country: str = "DE") -> list[dict[str, Any]]:
         """Return available banks (ASPSPs) for a country."""
-        data = await self._request("GET", "/aspsps", params={"country": country.upper()})
+        data = await self._request(
+            "GET", "/aspsps", params={"country": country.upper()}
+        )
         aspsps = data.get("aspsps", []) if isinstance(data, dict) else []
         return [a for a in aspsps if isinstance(a, dict) and a.get("name")]
 
@@ -152,7 +168,9 @@ class EnableBankingClient:
         psu_type: str = "personal",
     ) -> str:
         """Initiate PSD2 consent and return bank authorization redirect URL."""
-        valid_until = (datetime.now(UTC) + timedelta(days=valid_days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        valid_until = (datetime.now(UTC) + timedelta(days=valid_days)).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        )
         body = {
             "access": {"valid_until": valid_until},
             "aspsp": {"name": self.aspsp_name, "country": self.country},
@@ -168,7 +186,9 @@ class EnableBankingClient:
 
     async def async_create_session(self, code: str) -> dict[str, Any]:
         """Exchange authorization code for a persistent session_id."""
-        data = await self._request("POST", "/sessions", json_body={"code": code.strip()})
+        data = await self._request(
+            "POST", "/sessions", json_body={"code": code.strip()}
+        )
         if not isinstance(data, dict) or not data.get("session_id"):
             raise UpdateFailed("Enable Banking /sessions did not return session_id")
         self.session_id = str(data["session_id"])
@@ -203,10 +223,17 @@ class EnableBankingClient:
             for raw in data.get("transactions") or []:
                 amt_obj = raw.get("transaction_amount") or {}
                 amt = float(amt_obj.get("amount") or 0.0)
-                if str(raw.get("credit_debit_indicator") or "").upper() == "DBIT" and amt > 0:
+                if (
+                    str(raw.get("credit_debit_indicator") or "").upper() == "DBIT"
+                    and amt > 0
+                ):
                     amt = -amt
                 remittance = raw.get("remittance_information") or []
-                purpose = " ".join(remittance) if isinstance(remittance, list) else str(remittance)
+                purpose = (
+                    " ".join(remittance)
+                    if isinstance(remittance, list)
+                    else str(remittance)
+                )
                 applicant = str(
                     (raw.get("creditor") or {}).get("name")
                     or (raw.get("debtor") or {}).get("name")
@@ -214,10 +241,16 @@ class EnableBankingClient:
                 )
                 txs.append(
                     {
-                        "tx_id": str(raw.get("entry_reference") or raw.get("transaction_id") or ""),
+                        "tx_id": str(
+                            raw.get("entry_reference")
+                            or raw.get("transaction_id")
+                            or ""
+                        ),
                         "amount": amt,
                         "currency": str(amt_obj.get("currency") or "EUR"),
-                        "date": str(raw.get("booking_date") or raw.get("value_date") or ""),
+                        "date": str(
+                            raw.get("booking_date") or raw.get("value_date") or ""
+                        ),
                         "purpose": purpose,
                         "applicant_name": applicant,
                     }
@@ -255,7 +288,9 @@ class EnableBankingClient:
             uid = str(acc.get("uid") or acc.get("account_id") or "")
             if not uid:
                 continue
-            acc_id_obj = acc.get("account_id") if isinstance(acc.get("account_id"), dict) else {}
+            acc_id_obj = (
+                acc.get("account_id") if isinstance(acc.get("account_id"), dict) else {}
+            )
             iban = str(
                 acc_id_obj.get("iban")
                 or (acc_id_obj.get("other") or {}).get("identification")
@@ -274,7 +309,9 @@ class EnableBankingClient:
             currency = str(acc.get("currency") or "EUR")
 
             bal_resp = await self._request("GET", f"/accounts/{uid}/balances")
-            balances = bal_resp.get("balances", []) if isinstance(bal_resp, dict) else []
+            balances = (
+                bal_resp.get("balances", []) if isinstance(bal_resp, dict) else []
+            )
             chosen = select_preferred_balance(balances)
             bal_amt = 0.0
             bal_date = str(today)
@@ -291,7 +328,9 @@ class EnableBankingClient:
                 try:
                     tx_list = await self.async_get_transactions(uid, tx_start, today)
                 except Exception as err:
-                    _LOGGER.debug("Enable Banking transactions failed for %s: %s", uid, err)
+                    _LOGGER.debug(
+                        "Enable Banking transactions failed for %s: %s", uid, err
+                    )
 
             account_key = iban or uid
             accounts_data[account_key] = {

@@ -105,7 +105,9 @@ def get_bank_device_info(entry: ConfigEntry, version: str = "") -> DeviceInfo:
     )
 
 
-def get_bank_device_id(hass: HomeAssistant, entry: ConfigEntry, version: str = "") -> str:
+def get_bank_device_id(
+    hass: HomeAssistant, entry: ConfigEntry, version: str = ""
+) -> str:
     """Return the device registry ID of the parent FinTS bank gateway device."""
     bank_info = get_bank_device_info(entry, version)
     dev_reg = dr.async_get(hass)
@@ -146,7 +148,11 @@ def get_account_device_info(
 
 def normalize_fints_tx(tx: Any, default_currency: str = "EUR") -> dict[str, Any]:
     """Normalize a python-fints transaction object into a serializable dictionary."""
-    data = getattr(tx, "data", {}) if hasattr(tx, "data") else (tx if isinstance(tx, dict) else {})
+    data = (
+        getattr(tx, "data", {})
+        if hasattr(tx, "data")
+        else (tx if isinstance(tx, dict) else {})
+    )
     tx_amt = 0.0
     tx_curr = default_currency
     amt_obj = data.get("amount")
@@ -195,11 +201,18 @@ def fetch_fints_bank_extras(client: Any) -> dict[str, Any]:
         stmts = client.get_statements()
         if isinstance(stmts, list):
             extras["statements_count"] = len(stmts)
-            dates = [str(getattr(s, "date", "") or "") for s in stmts if getattr(s, "date", None)]
+            dates = [
+                str(getattr(s, "date", "") or "")
+                for s in stmts
+                if getattr(s, "date", None)
+            ]
             if dates:
                 extras["latest_statement_date"] = max(dates)
             extras["statements"] = [
-                {"number": str(getattr(s, "statement_number", "")), "date": str(getattr(s, "date", ""))}
+                {
+                    "number": str(getattr(s, "statement_number", "")),
+                    "date": str(getattr(s, "date", "")),
+                }
                 for s in stmts[:10]
             ]
     except Exception:

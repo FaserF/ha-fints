@@ -178,8 +178,12 @@ class EnableBankingFlowMixin:
         """Pick an ASPSP bank and account type (personal/business)."""
         errors: dict[str, str] = {}
         if user_input is not None:
-            self._eb_data[CONF_EB_ASPSP_NAME] = str(user_input[CONF_EB_ASPSP_NAME]).strip()
-            self._eb_data["eb_psu_type"] = str(user_input.get("eb_psu_type") or "personal")
+            self._eb_data[CONF_EB_ASPSP_NAME] = str(
+                user_input[CONF_EB_ASPSP_NAME]
+            ).strip()
+            self._eb_data["eb_psu_type"] = str(
+                user_input.get("eb_psu_type") or "personal"
+            )
             return await self._async_prepare_eb_auth(errors)
 
         options = [
@@ -196,8 +200,12 @@ class EnableBankingFlowMixin:
                 vol.Optional("eb_psu_type", default="personal"): SelectSelector(
                     SelectSelectorConfig(
                         options=[
-                            SelectOptionDict(value="personal", label="Personal Account"),
-                            SelectOptionDict(value="business", label="Business Account"),
+                            SelectOptionDict(
+                                value="personal", label="Personal Account"
+                            ),
+                            SelectOptionDict(
+                                value="business", label="Business Account"
+                            ),
                         ],
                         mode=SelectSelectorMode.DROPDOWN,
                     )
