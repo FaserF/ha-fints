@@ -50,33 +50,49 @@ def mask_iban(iban: str | None) -> str:
 
 
 def mask_sensitive_data(data: Any) -> Any:
-    """Recursively scrub sensitive credentials (PIN, passwords, logins, IBANs) from data structures."""
+    """Recursively scrub sensitive credentials (PIN, passwords, keys, sessions, IBANs) from data structures."""
     sensitive_keys = {
         CONF_PIN,
         "pin",
         "password",
         "passwd",
+        "mariadb_password",
         "token",
         "secret",
         "access_token",
         "refresh_token",
+        "private_key",
+        "eb_private_key",
+        "session_id",
+        "eb_session_id",
+        "eb_app_id",
+        "app_id",
         CONF_LOGIN,
         "login",
         "username",
         "user_id",
         "customer_id",
+        "owner_name",
+        "applicant_name",
+        "purpose",
     }
 
     if isinstance(data, dict):
         masked_dict = {}
         for key, value in data.items():
-            key_lower = str(key).lower()
+            key_str = str(key)
+            key_lower = key_str.lower()
+            out_key = (
+                mask_iban(key_str)
+                if len(key_str) >= 15 and key_str[:2].isalpha() and key_str[2:].isalnum()
+                else key
+            )
             if key_lower in sensitive_keys:
-                masked_dict[key] = "***REDACTED***"
+                masked_dict[out_key] = "***REDACTED***"
             elif key_lower in ("iban", "accountnumber", "account_number"):
-                masked_dict[key] = mask_iban(str(value)) if value else value
+                masked_dict[out_key] = mask_iban(str(value)) if value else value
             else:
-                masked_dict[key] = mask_sensitive_data(value)
+                masked_dict[out_key] = mask_sensitive_data(value)
         return masked_dict
     elif isinstance(data, list):
         return [mask_sensitive_data(item) for item in data]
