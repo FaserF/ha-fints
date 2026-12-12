@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Select Your Bank",
-        "description": "Choose your bank from **all supported institutions** (1,200+ FinTS 3.0 banks + 2,500+ PSD2 / Open Banking banks).\n- FinTS BLZ & Server URL are pre-filled automatically.\n- If your bank is not listed, pick **Manual / Other Bank** or **Other European Bank (PSD2)**.\n\nDocumentation: [Supported Banks & Setup](https://github.com/FaserF/ha-fints#-supported-banks)",
+        "description": "Choose your bank from **all supported institutions** (primary focus: DE & AT FinTS 3.0 banks + 2,500+ European PSD2 / Open Banking banks across DE, AT, NL, BE, FR, ES, GB, etc.).\n- FinTS BLZ & Server URL are pre-filled automatically.\n- If your bank or country is not listed, pick **Manual / Other Bank** or **Other European Bank (PSD2)**.\n\nDocumentation: [Supported Banks & Setup](https://github.com/FaserF/ha-fints#-supported-banks)",
         "data": {
           "bank_selection": "Bank / Institution"
         }
@@ -31,7 +31,7 @@
           "eb_key_file": "Upload Enable Banking Private Key (.pem)",
           "eb_app_id": "Application ID (auto-filled from filename / existing entry)",
           "eb_private_key": "Or paste RSA Private Key (PEM) manually",
-          "eb_country": "Country Code (e.g. DE)",
+          "eb_country": "Country Code (e.g. DE, AT, NL, BE, FR, GB, ES)",
           "eb_redirect_url": "Redirect URL (default: https://enablebanking.com/)"
         }
       },
