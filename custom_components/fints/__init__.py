@@ -84,9 +84,24 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hub_coord: FinTSPortfolioHubCoordinator = domain_data[HUB_COORDINATOR_KEY]
 
     if entry.data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_HUB:
-        # Migrate any existing portfolio_hub device/entities from bank entries to the standalone Hub entry
+        # Consolidate any legacy/duplicate portfolio_hub devices & entities onto the standalone Hub entry
         ent_reg = er.async_get(hass)
         dev_reg = dr.async_get(hass)
+        hub_devices = list(
+            dev_reg.async_get_devices(identifiers={(DOMAIN, "portfolio_hub")})
+        )
+        hub_device = next(
+            (d for d in hub_devices if d.config_entry_id == entry.entry_id),
+            None,
+        )
+        if hub_device is None and hub_devices:
+            hub_device = dev_reg.async_update_device(
+                hub_devices[0].id, new_config_entry_id=entry.entry_id
+            )
+        if hub_device is not None:
+            for d in hub_devices:
+                if d.id != hub_device.id:
+                    dev_reg.async_remove_device(d.id)
         for ent in list(ent_reg.entities.values()):
             if (
                 ent.platform == DOMAIN
@@ -94,18 +109,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     ent.unique_id.startswith("portfolio_hub_")
                     or ent.unique_id.startswith(f"{DOMAIN}_hub_")
                 )
-                and ent.config_entry_id != entry.entry_id
+                and (
+                    ent.config_entry_id != entry.entry_id
+                    or (hub_device is not None and ent.device_id != hub_device.id)
+                )
             ):
-                ent_reg.async_update_entity(
-                    ent.entity_id, config_entry_id=entry.entry_id
-                )
-        for device in dev_reg.async_get_devices(
-            identifiers={(DOMAIN, "portfolio_hub")}
-        ):
-            if device.config_entry_id != entry.entry_id:
-                dev_reg.async_update_device(
-                    device.id, new_config_entry_id=entry.entry_id
-                )
+                kwargs: dict[str, str] = {"config_entry_id": entry.entry_id}
+                if hub_device is not None:
+                    kwargs["device_id"] = hub_device.id
+                ent_reg.async_update_entity(ent.entity_id, **kwargs)
         await hub_coord.async_recompute()
         await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
         entry.async_on_unload(entry.add_update_listener(async_update_listener))

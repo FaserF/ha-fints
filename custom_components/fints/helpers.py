@@ -129,12 +129,18 @@ def get_bank_device_id(
     """Return the device registry ID of the parent FinTS bank gateway device."""
     bank_info = get_bank_device_info(entry, version)
     dev_reg = dr.async_get(hass)
+
+    def _di_val(attr: str, default: Any = None) -> Any:
+        if isinstance(bank_info, dict):
+            return bank_info.get(attr, default)
+        return getattr(bank_info, attr, default)
+
     device = dev_reg.async_get_or_create(
         config_entry_id=entry.entry_id,
-        identifiers=bank_info["identifiers"],
-        name=bank_info["name"],
-        manufacturer=bank_info["manufacturer"],
-        model=bank_info["model"],
+        identifiers=_di_val("identifiers", set()),
+        name=_di_val("name"),
+        manufacturer=_di_val("manufacturer"),
+        model=_di_val("model"),
     )
     return device.id
 
