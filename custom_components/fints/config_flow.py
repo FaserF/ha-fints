@@ -56,9 +56,11 @@ from .const import (
     DEFAULT_MARIADB_PORT,
     DEFAULT_MARIADB_USER,
     DEFAULT_PRODUCT_ID,
+    DEFAULT_PSD2_SCAN_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_TRANSACTION_DAYS,
     DOMAIN,
+    MIN_PSD2_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
 )
 from .enable_banking_flow import EnableBankingFlowMixin
@@ -398,9 +400,17 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
                         await hub_coord.history_store.async_save()
             return self.async_create_entry(title="", data=updated)
 
+        is_psd2 = (
+            self._config_entry.data.get(CONF_CONNECTION_TYPE)
+            == CONNECTION_TYPE_ENABLE_BANKING
+        )
+        default_interval = (
+            DEFAULT_PSD2_SCAN_INTERVAL if is_psd2 else DEFAULT_SCAN_INTERVAL
+        )
+        min_interval = MIN_PSD2_SCAN_INTERVAL if is_psd2 else MIN_SCAN_INTERVAL
         current_interval = self._config_entry.options.get(
             CONF_SCAN_INTERVAL,
-            self._config_entry.data.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
+            self._config_entry.data.get(CONF_SCAN_INTERVAL, default_interval),
         )
         current_product_id = self._config_entry.options.get(
             CONF_PRODUCT_ID,
@@ -461,8 +471,8 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
         schema_dict: dict[Any, Any] = {
             vol.Optional(
                 CONF_SCAN_INTERVAL,
-                default=max(current_interval, MIN_SCAN_INTERVAL),
-            ): vol.All(vol.Coerce(int), vol.Range(min=MIN_SCAN_INTERVAL)),
+                default=max(current_interval, min_interval),
+            ): vol.All(vol.Coerce(int), vol.Range(min=min_interval)),
             vol.Optional(
                 CONF_TRANSACTION_DAYS,
                 default=max(current_days, 1),

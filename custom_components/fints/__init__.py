@@ -71,7 +71,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         domain_data[HUB_COORDINATOR_KEY] = FinTSPortfolioHubCoordinator(hass)
 
     coordinator = FinTSDataUpdateCoordinator(hass, entry)
-    await coordinator.async_config_entry_first_refresh()
+    if not await coordinator.async_try_load_psd2_cache():
+        await coordinator.async_config_entry_first_refresh()
     domain_data[entry.entry_id] = coordinator
 
     hub_coord: FinTSPortfolioHubCoordinator = domain_data[HUB_COORDINATOR_KEY]

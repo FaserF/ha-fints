@@ -6,9 +6,12 @@ import logging
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.storage import Store
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .client import FinTSClient
 from .const import (
@@ -37,6 +40,7 @@ from .const import (
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_TRANSACTION_DAYS,
     DOMAIN,
+    MIN_PSD2_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
 )
 from .enable_banking import EnableBankingClient
@@ -53,16 +57,20 @@ class FinTSDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.connection_type = str(
             entry.data.get(CONF_CONNECTION_TYPE, CONNECTION_TYPE_FINTS)
         )
+        is_psd2 = self.connection_type == CONNECTION_TYPE_ENABLE_BANKING
         default_interval = (
-            DEFAULT_PSD2_SCAN_INTERVAL
-            if self.connection_type == CONNECTION_TYPE_ENABLE_BANKING
-            else DEFAULT_SCAN_INTERVAL
+            DEFAULT_PSD2_SCAN_INTERVAL if is_psd2 else DEFAULT_SCAN_INTERVAL
         )
+        min_interval = MIN_PSD2_SCAN_INTERVAL if is_psd2 else MIN_SCAN_INTERVAL
         interval_seconds = entry.options.get(
             CONF_SCAN_INTERVAL,
             entry.data.get(CONF_SCAN_INTERVAL, default_interval),
         )
-        scan_interval = timedelta(seconds=max(interval_seconds, MIN_SCAN_INTERVAL))
+        scan_interval = timedelta(seconds=max(interval_seconds, min_interval))
+        self._psd2_store: Store[dict[str, Any]] | None = (
+            Store(hass, 1, f"{DOMAIN}.psd2_cache.{entry.entry_id}") if is_psd2 else None
+        )
+        self._psd2_cached_at: datetime | None = None
 
         super().__init__(
             hass,
@@ -115,10 +123,97 @@ class FinTSDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
         self.last_update: datetime | None = None
 
+    async def async_try_load_psd2_cache(self) -> bool:
+        """Load cached PSD2 data on startup to avoid burning the 4/day polling quota."""
+        if self._psd2_store is None:
+            return False
+        cached = await self._psd2_store.async_load()
+        if not isinstance(cached, dict) or not isinstance(cached.get("data"), dict):
+            return False
+        cached_at_str = cached.get("cached_at")
+        if not isinstance(cached_at_str, str):
+            return False
+        try:
+            cached_at = datetime.fromisoformat(cached_at_str)
+        except ValueError:
+            return False
+        if cached_at.tzinfo is None:
+            cached_at = cached_at.replace(tzinfo=UTC)
+        self._psd2_cached_at = cached_at
+        age_seconds = (datetime.now(UTC) - cached_at).total_seconds()
+        interval_seconds = (
+            self.update_interval.total_seconds()
+            if self.update_interval
+            else DEFAULT_PSD2_SCAN_INTERVAL
+        )
+        if age_seconds < interval_seconds:
+            data = dict(cached["data"])
+            data["stale"] = age_seconds > 57600  # >16h
+            self.async_set_updated_data(data)
+            self.last_update = cached_at
+            _LOGGER.debug(
+                "Using cached PSD2 balances for %s (age %.0fs < %ss) to preserve 4/day quota",
+                self.entry.title,
+                age_seconds,
+                interval_seconds,
+            )
+            return True
+        # Populate self.data so graceful fallback works even if boot catch-up fails
+        self.data = dict(cached["data"])
+        return False
+
+    def _update_psd2_expiry_notification(self, data: dict[str, Any]) -> None:
+        """Warn 14 days before 180-day PSD2 consent expiry."""
+        if self.connection_type != CONNECTION_TYPE_ENABLE_BANKING:
+            return
+        notif_id = f"{DOMAIN}_psd2_expiry_{self.entry.entry_id}"
+        days_rem = data.get("psd2_days_remaining")
+        if isinstance(days_rem, int) and days_rem <= 14:
+            bank = data.get("bank_name") or self.entry.title
+            persistent_notification.async_create(
+                self.hass,
+                (
+                    f"PSD2 / Open Banking consent for **{bank}** expires in "
+                    f"**{days_rem} day(s)**. Please reconfigure the integration "
+                    "under Settings → Devices & Services → FinTS & Open Banking (PSD2) "
+                    "to renew authorization."
+                ),
+                title="PSD2 Consent Expiring Soon",
+                notification_id=notif_id,
+            )
+        else:
+            persistent_notification.async_dismiss(self.hass, notif_id)
+
     async def _async_update_data(self) -> dict[str, Any]:
-        """Fetch the latest banking data from FinTS."""
-        new_data = await self.client.async_fetch_all_data()
-        self.last_update = datetime.now(UTC)
+        """Fetch the latest banking data from FinTS or PSD2/Enable Banking."""
+        try:
+            new_data = await self.client.async_fetch_all_data()
+        except ConfigEntryAuthFailed:
+            raise
+        except UpdateFailed as err:
+            if (
+                self.connection_type == CONNECTION_TYPE_ENABLE_BANKING
+                and isinstance(self.data, dict)
+            ):
+                _LOGGER.warning(
+                    "PSD2 poll failed for %s (%s); serving cached balances to avoid unavailable state",
+                    self.entry.title,
+                    err,
+                )
+                fallback = dict(self.data)
+                fallback["last_error"] = str(err)
+                fallback["last_update_success"] = False
+                age = (
+                    (datetime.now(UTC) - self._psd2_cached_at).total_seconds()
+                    if self._psd2_cached_at
+                    else 999999.0
+                )
+                fallback["stale"] = age > 57600 or "429" in str(err) or "rate limit" in str(err).lower()
+                return fallback
+            raise
+
+        now = datetime.now(UTC)
+        self.last_update = now
         if new_data.get("tan_required") and self.data:
             # Preserve existing accounts and balances during pending 2FA challenge
             preserved = dict(self.data)
@@ -127,6 +222,15 @@ class FinTSDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if "auth" in new_data:
                 preserved["auth"] = new_data["auth"]
             return preserved
+
+        if self._psd2_store is not None:
+            new_data["stale"] = False
+            new_data["last_error"] = None
+            self._psd2_cached_at = now
+            await self._psd2_store.async_save(
+                {"cached_at": now.isoformat(), "data": new_data}
+            )
+            self._update_psd2_expiry_notification(new_data)
 
         hub_coord = self.hass.data.get(DOMAIN, {}).get("_hub_coordinator")
         if hub_coord is not None:
