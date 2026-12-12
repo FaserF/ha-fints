@@ -82,12 +82,9 @@ def main() -> None:
         accounts = client.get_sepa_accounts()
         print(f"Successfully connected! Found {len(accounts)} SEPA account(s):")
         for idx, acc in enumerate(accounts, 1):
-            masked_iban = (
-                acc.iban[:4] + " **** " + acc.iban[-4:]
-                if acc.iban and len(acc.iban) >= 8
-                else "****"
-            )
-            print(f"  [{idx}] IBAN: {masked_iban} | BIC: {acc.bic} | BLZ: {acc.blz}")
+            raw_iban = str(getattr(acc, "iban", "") or "")
+            masked_iban = "****" + raw_iban[-4:] if len(raw_iban) >= 4 else "****"
+            print(f"  [{idx}] Account: {masked_iban}")
 
             try:
                 bal = client.get_balance(acc)

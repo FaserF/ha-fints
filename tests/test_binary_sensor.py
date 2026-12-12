@@ -4,7 +4,6 @@ from datetime import UTC, datetime
 
 from custom_components.fints.binary_sensor import (
     FinTSConnectionBinarySensor,
-    FinTSTanRequiredBinarySensor,
     async_setup_entry,
 )
 from custom_components.fints.const import DOMAIN
@@ -21,7 +20,7 @@ async def test_binary_sensor_setup(mock_hass, mock_config_entry):
     await async_setup_entry(
         mock_hass, mock_config_entry, lambda entities: added.extend(entities)
     )
-    assert len(added) == 2
+    assert len(added) == 1
 
 
 def test_connection_binary_sensor(mock_hass, mock_config_entry):
@@ -44,17 +43,4 @@ def test_connection_binary_sensor(mock_hass, mock_config_entry):
     coord.last_update_success = True
     coord.data = {"tan_required": True}
     assert sensor.is_on is False
-
-
-def test_tan_required_binary_sensor(mock_hass, mock_config_entry):
-    """Test TAN challenge binary sensor."""
-    coord = FinTSDataUpdateCoordinator(mock_hass, mock_config_entry)
-    sensor = FinTSTanRequiredBinarySensor(coord, mock_config_entry, "1.0.0")
-
-    coord.data = {"tan_required": False}
-    assert sensor.is_on is False
-    assert sensor.extra_state_attributes["action_required"] == "None"
-
-    coord.data = {"tan_required": True}
-    assert sensor.is_on is True
-    assert "push app" in sensor.extra_state_attributes["action_required"]
+    assert sensor.extra_state_attributes["tan_challenge_required"] is True

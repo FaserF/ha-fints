@@ -43,7 +43,7 @@ async def test_config_flow_user_success(mock_hass):
         "custom_components.fints.config_flow.FinTSClient.async_connect_and_test",
         AsyncMock(return_value=[]),
     ):
-        result = await flow.async_step_user(user_input)
+        result = await flow.async_step_fints_setup(user_input)
         assert result["type"] == "create_entry"
         assert result["title"] == "FinTS 37050198 (testuser)"
         assert result["data"][CONF_BANK_CODE] == "37050198"
@@ -65,7 +65,7 @@ async def test_config_flow_user_invalid_auth(mock_hass):
         "custom_components.fints.config_flow.FinTSClient.async_connect_and_test",
         AsyncMock(side_effect=ConfigEntryAuthFailed("Invalid PIN")),
     ):
-        result = await flow.async_step_user(user_input)
+        result = await flow.async_step_fints_setup(user_input)
         assert result["type"] == "form"
         assert result["errors"]["base"] == "invalid_auth"
 
@@ -86,7 +86,7 @@ async def test_config_flow_user_cannot_connect(mock_hass):
         "custom_components.fints.config_flow.FinTSClient.async_connect_and_test",
         AsyncMock(side_effect=UpdateFailed("Timeout")),
     ):
-        result = await flow.async_step_user(user_input)
+        result = await flow.async_step_fints_setup(user_input)
         assert result["type"] == "form"
         assert result["errors"]["base"] == "cannot_connect"
 
@@ -112,9 +112,11 @@ async def test_config_flow_reauth(mock_hass, mock_config_entry):
         assert confirm_result["reason"] == "reauth_successful"
 
 
-async def test_options_flow(mock_config_entry):
+async def test_options_flow(mock_hass, mock_config_entry):
     """Test options flow form and submission."""
+    mock_hass.config_entries.async_entries.return_value = []
     flow = FinTSOptionsFlowHandler(mock_config_entry)
+    flow.hass = mock_hass
 
     form_result = await flow.async_step_init(None)
     assert form_result["type"] == "form"

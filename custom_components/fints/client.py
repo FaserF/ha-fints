@@ -20,7 +20,12 @@ from fints.exceptions import (
     FinTSUnsupportedOperation,
 )
 
-from .const import DEFAULT_PRODUCT_ID, DEFAULT_TRANSACTION_DAYS
+from .const import (
+    DEFAULT_FETCH_TRANSACTIONS,
+    DEFAULT_PRODUCT_ID,
+    DEFAULT_TRANSACTION_DAYS,
+)
+from .helpers import fetch_fints_bank_extras, mask_iban, normalize_fints_tx
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -39,6 +44,7 @@ class FinTSClient:
         product_id: str = DEFAULT_PRODUCT_ID,
         tan_medium: str | None = None,
         transaction_days: int = DEFAULT_TRANSACTION_DAYS,
+        fetch_transactions: bool = DEFAULT_FETCH_TRANSACTIONS,
     ) -> None:
         """Initialize the FinTS client wrapper."""
         self.hass = hass
@@ -50,6 +56,7 @@ class FinTSClient:
         self.product_id = product_id or DEFAULT_PRODUCT_ID
         self.tan_medium = tan_medium
         self.transaction_days = max(transaction_days, 1)
+        self.fetch_transactions = fetch_transactions
         self._client_datablob: bytes | None = None
         self._last_call_timestamp: float = 0.0
 
@@ -254,7 +261,7 @@ class FinTSClient:
                 except Exception as err:
                     _LOGGER.warning(
                         "Failed to fetch holdings for depot %s: %s",
-                        iban or account_number,
+                        mask_iban(iban or account_number),
                         err,
                     )
 
@@ -303,61 +310,40 @@ class FinTSClient:
             ):
                 raise
             except Exception as err:
-                _LOGGER.warning("Failed to fetch balance for account %s: %s", iban, err)
+                _LOGGER.warning(
+                    "Failed to fetch balance for account %s: %s", mask_iban(iban), err
+                )
                 balance_status = f"error: {err}"
 
-            # 2. Fetch recent transactions
+            # 2. Fetch recent transactions (including credit card fallback) when enabled
             tx_list: list[dict[str, Any]] = []
-            try:
-                raw_txs = client.get_transactions(
-                    acc, start_date=tx_start, end_date=today
-                )
-                if isinstance(raw_txs, list):
-                    for tx in raw_txs:
-                        data = getattr(tx, "data", {}) if hasattr(tx, "data") else {}
-                        tx_amt = 0.0
-                        tx_curr = currency
-                        amt_obj = data.get("amount")
-                        if amt_obj is not None:
-                            if hasattr(amt_obj, "amount"):
-                                tx_amt = float(amt_obj.amount)
-                                tx_curr = (
-                                    getattr(amt_obj, "currency", currency) or currency
-                                )
-                            elif isinstance(amt_obj, (int, float)):
-                                tx_amt = float(amt_obj)
-
-                        tx_date = str(data.get("date") or data.get("entry_date") or "")
-                        tx_purpose = str(
-                            data.get("purpose")
-                            or data.get("remittance_information")
-                            or ""
+            if self.fetch_transactions:
+                try:
+                    raw_txs = client.get_transactions(
+                        acc, start_date=tx_start, end_date=today
+                    )
+                    if isinstance(raw_txs, list):
+                        tx_list = [normalize_fints_tx(tx, currency) for tx in raw_txs]
+                except (FinTSUnsupportedOperation, Exception) as err:
+                    _LOGGER.debug(
+                        "Transactions not available or failed for account %s: %s",
+                        mask_iban(iban),
+                        err,
+                    )
+                if not tx_list and any(
+                    kw in f"{product_name} {acc_type}".lower()
+                    for kw in ("credit", "kredit", "visa", "mastercard")
+                ):
+                    try:
+                        cc_txs = client.get_credit_card_transactions(
+                            acc, start_date=tx_start, end_date=today
                         )
-                        tx_applicant = str(
-                            data.get("applicant_name") or data.get("name") or ""
-                        )
-
-                        tx_list.append(
-                            {
-                                "amount": tx_amt,
-                                "currency": tx_curr,
-                                "date": tx_date,
-                                "purpose": tx_purpose,
-                                "applicant_name": tx_applicant,
-                            }
-                        )
-            except (
-                FinTSClientPINError,
-                FinTSClientTemporaryAuthError,
-                FinTSSCARequiredError,
-            ):
-                raise
-            except (FinTSUnsupportedOperation, Exception) as err:
-                _LOGGER.debug(
-                    "Transactions not available or failed for account %s: %s",
-                    iban,
-                    err,
-                )
+                        if isinstance(cc_txs, list):
+                            tx_list = [
+                                normalize_fints_tx(tx, currency) for tx in cc_txs
+                            ]
+                    except (FinTSUnsupportedOperation, Exception):
+                        pass
 
             # Sort transactions descending by date
             tx_list.sort(key=lambda t: t.get("date", ""), reverse=True)
@@ -427,12 +413,14 @@ class FinTSClient:
             else []
         )
 
+        extras = fetch_fints_bank_extras(client)
         try:
             self._client_datablob = client.deconstruct(including_private=True)
         except Exception as blob_err:
             _LOGGER.debug("Could not deconstruct FinTS client state: %s", blob_err)
 
         return {
+            "connection_type": "fints",
             "bank_code": self.bank_code,
             "bank_name": bank_name,
             "accounts": accounts_data,
@@ -445,6 +433,7 @@ class FinTSClient:
                 "current_tan_mechanism": current_tan_str,
                 "tan_mechanisms": tan_mechanisms_list,
             },
+            **extras,
             "tan_required": False,
             "last_update_success": True,
         }
@@ -552,7 +541,9 @@ class FinTSClient:
                 self._sync_get_transactions, iban, start_date, end_date
             )
         except Exception as err:
-            _LOGGER.error("Failed to fetch transactions for %s: %s", iban, err)
+            _LOGGER.error(
+                "Failed to fetch transactions for %s: %s", mask_iban(iban), err
+            )
             raise HomeAssistantError(f"Failed to fetch transactions: {err}") from err
 
     def _sync_get_holdings(self, account_identifier: str) -> list[dict[str, Any]]:

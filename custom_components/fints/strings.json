@@ -2,15 +2,52 @@
   "config": {
     "step": {
       "user": {
-        "title": "FinTS Banking Setup",
-        "description": "Enter your bank credentials and FinTS server URL.",
+        "title": "Select Your Bank",
+        "description": "Choose your bank from **all supported institutions** (primary focus: DE & AT FinTS 3.0 banks + 2,500+ European PSD2 / Open Banking banks across DE, AT, NL, BE, FR, ES, GB, etc.).\n- FinTS BLZ & Server URL are pre-filled automatically.\n- If your bank or country is not listed, pick **Manual / Other Bank** or **Other European Bank (PSD2)**.\n\nDocumentation: [Supported Banks & Setup](https://github.com/FaserF/ha-fints#-supported-banks)",
         "data": {
-          "bank_code": "Bank Code (BLZ)",
-          "login": "Login / Username",
-          "pin": "PIN / Online Banking Password",
-          "server": "FinTS Server URL",
-          "customer_id": "Customer ID (Optional)",
-          "product_id": "FinTS Product ID (Optional)"
+          "bank_selection": "Bank / Institution"
+        }
+      },
+      "tr_hint": {
+        "title": "Trade Republic — Recommended Integration",
+        "description": "For **Trade Republic**, the dedicated **[FaserF/ha-traderepublic](https://github.com/FaserF/ha-traderepublic)** integration is recommended because it provides **full Depot positions (ETFs, Stocks, Crypto), Unrealized PnL, Savings Plans, and Exemption Order** (which PSD2 does not support) and is automatically merged into the Wealth Hub.\n\nSee the [Comparison Table](https://github.com/FaserF/ha-fints#%EF%B8%8F-ha-fints-vs-ha-traderepublic) for details.\n\nClick **Submit** below if you still want to continue with **PSD2 Cash-only**."
+      },
+      "fints_setup": {
+        "title": "FinTS 3.0 / HBCI Setup",
+        "description": "Enter your online banking credentials. Need help finding your BLZ or FinTS Server URL?\n- [Supported Banks & Server URLs](https://github.com/FaserF/ha-fints#-supported-banks)\n- [FinTS.org Official Portal](https://www.fints.org/de/)\n\n**Tips:** Use your Online Banking Login / Legitimations-ID / VR-NetKey (usually **not** your IBAN). Leave **Customer ID** empty unless required by your bank, and keep the pre-filled **Product ID**.",
+        "data": {
+          "bank_code": "Bank Code / BLZ (8 digits, e.g. 50010517 for ING)",
+          "login": "Online Banking Login / Username (or Legitimations-ID)",
+          "pin": "Online Banking PIN / Password",
+          "server": "FinTS Server URL (https://...)",
+          "customer_id": "Customer ID / Kunden-ID (Optional — leave empty if unsure)",
+          "product_id": "FinTS Product ID (Pre-filled — leave default)"
+        }
+      },
+      "eb_credentials": {
+        "title": "PSD2 / Enable Banking Setup",
+        "description": "1. Sign up at [Enable Banking Control Panel](https://enablebanking.com/cp/applications), create an API application with Redirect URL `https://enablebanking.com/`, and download the `<app_id>.pem` key file.\n2. Upload the `.pem` file below — the Application ID is auto-detected from the filename (and existing keys are reused for additional banks).\n\nStep-by-step guide: [SurfHost/ha-enablebanking Setup](https://github.com/SurfHost/ha-enablebanking#setup).",
+        "data": {
+          "eb_key_file": "Upload Enable Banking Private Key (.pem)",
+          "eb_app_id": "Application ID (auto-filled from filename / existing entry)",
+          "eb_private_key": "Or paste RSA Private Key (PEM) manually",
+          "eb_country": "Country Code (e.g. DE, AT, NL, BE, FR, GB, ES)",
+          "eb_redirect_url": "Redirect URL (default: https://enablebanking.com/)"
+        }
+      },
+      "eb_select_bank": {
+        "title": "Select PSD2 Bank (ASPSP)",
+        "description": "Choose your bank and account type from the supported Enable Banking institutions.",
+        "data": {
+          "eb_aspsp_name": "Bank / Institution",
+          "eb_psu_type": "Account Type (Personal / Business)"
+        }
+      },
+      "eb_authorize": {
+        "title": "Authorize Bank Access ({aspsp})",
+        "description": "1. Click **[Open {aspsp} Authorization]({auth_url})** and approve access.\n2. Copy the full `https://enablebanking.com/?code=...` URL (or `code` value) and paste it below.\n*(Leave empty and submit to generate a fresh link if expired.)*",
+        "data": {
+          "auth_code": "Authorization Code or Full Callback URL"
         }
       },
       "reauth_confirm": {
@@ -34,9 +71,10 @@
       }
     },
     "error": {
-      "cannot_connect": "Failed to connect to the FinTS server. Please verify the URL and network connection.",
-      "invalid_auth": "Invalid bank credentials or PIN rejected by the bank.",
-      "invalid_server_url": "Invalid FinTS server URL. Please provide a valid http:// or https:// URL.",
+      "cannot_connect": "Failed to connect to the banking server. Please verify the URL and network connection.",
+      "invalid_auth": "Invalid credentials or authorization rejected by the bank.",
+      "invalid_key": "Invalid RSA private key (.pem). Please upload a valid unencrypted PEM file from Enable Banking.",
+      "missing_app_id": "Application ID is required (rename the file to `<uuid>.pem` or enter it manually).",
       "unknown": "An unexpected error occurred. Please check the logs."
     },
     "abort": {
@@ -50,12 +88,25 @@
     "step": {
       "init": {
         "title": "FinTS Banking Options",
-        "description": "Configure polling interval and advanced FinTS parameters.",
+        "description": "Configure polling interval, FinTS parameters, and auto-discovered external integrations ({detected_integrations}).",
         "data": {
           "scan_interval": "Update Interval in seconds (minimum 1800s / 30m)",
           "transaction_days": "Days of transaction history to fetch (default 30)",
+          "fetch_transactions": "Fetch account transactions (disabled by default)",
           "product_id": "Custom FinTS Product ID",
-          "tan_medium": "Selected TAN Medium / Mobile phone name"
+          "tan_medium": "Selected TAN Medium / Mobile phone name",
+          "included_fints_entries": "FinTS accounts included in Wealth & Portfolio Hub",
+          "discover_traderepublic": "Include auto-discovered Trade Republic integration",
+          "discover_trading212": "Include auto-discovered Trading 212 integration",
+          "inflation_mode": "Inflation rate source",
+          "inflation_rate": "Manual / fallback annual inflation rate (%)",
+          "enable_granular_entities": "Create per-position entities (disabled by default)",
+          "mariadb_enabled": "Enable MariaDB persistence sync (optional, core_mariadb)",
+          "mariadb_host": "MariaDB host",
+          "mariadb_port": "MariaDB port",
+          "mariadb_database": "MariaDB database",
+          "mariadb_user": "MariaDB username",
+          "mariadb_password": "MariaDB password"
         }
       }
     }
@@ -159,6 +210,79 @@
         "entry_id": {
           "name": "Entry ID",
           "description": "Optional config entry ID."
+        }
+      }
+    },
+    "import_transactions": {
+      "name": "Import Transactions",
+      "description": "Import historical transactions from CSV or JSON into persistent storage."
+    },
+    "upsert_manual_account": {
+      "name": "Upsert Manual Account",
+      "description": "Create or update a manual external account (e.g., Revolut, cash, loan)."
+    },
+    "set_category_rule": {
+      "name": "Set Category Rule",
+      "description": "Add or update a transaction categorization rule."
+    },
+    "set_budget": {
+      "name": "Set Monthly Budget",
+      "description": "Set a monthly spending limit for a category."
+    },
+    "set_asset_override": {
+      "name": "Set Asset Class Override",
+      "description": "Override the asset class of a security by ISIN or ticker."
+    }
+  },
+  "issues": {
+    "auth_renewal_required": {
+      "title": "Bank authentication renewal required ({bank})",
+      "fix_flow": {
+        "step": {
+          "renew_psd2": {
+            "title": "Renew PSD2 Bank Authorization ({bank})",
+            "description": "Open the bank authorization link below, approve access, and paste either the full redirect callback URL or the `code` parameter:\n\n[Authorize {bank}]({auth_url})",
+            "data": {
+              "eb_code": "Redirect URL or Authorization Code"
+            }
+          },
+          "renew_fints": {
+            "title": "Renew FinTS Credentials ({bank})",
+            "description": "Update your FinTS PIN or TAN medium for {bank} and verify the connection.",
+            "data": {
+              "pin": "PIN",
+              "tan_medium": "TAN Medium (optional)"
+            }
+          }
+        },
+        "error": {
+          "cannot_connect": "Could not verify authorization with Enable Banking.",
+          "invalid_auth": "Invalid FinTS PIN or authentication rejected.",
+          "missing_auth_code": "Please paste the redirect URL or authorization code."
+        },
+        "abort": {
+          "entry_not_found": "The corresponding bank configuration entry no longer exists."
+        }
+      }
+    },
+    "psd2_consent_expiring": {
+      "title": "PSD2 bank consent expiring soon ({bank} — {days} day(s) left)",
+      "fix_flow": {
+        "step": {
+          "renew_psd2": {
+            "title": "Renew PSD2 Bank Consent ({bank})",
+            "description": "Open the bank authorization link below to extend access for another 180 days, then paste the redirect callback URL or `code` parameter:\n\n[Authorize {bank}]({auth_url})",
+            "data": {
+              "eb_code": "Redirect URL or Authorization Code"
+            }
+          }
+        },
+        "error": {
+          "cannot_connect": "Could not verify authorization with Enable Banking.",
+          "missing_auth_code": "Please paste the redirect URL or authorization code."
+        },
+        "abort": {
+          "entry_not_found": "The corresponding bank configuration entry no longer exists."
         }
       }
     }

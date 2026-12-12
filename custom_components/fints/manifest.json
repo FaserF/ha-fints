@@ -1,9 +1,6 @@
 {
   "domain": "fints",
-  "name": "FinTS Banking (Enhanced)",
-  "categories": [
-    "finance"
-  ],
+  "name": "FinTS & Open Banking (PSD2)",
   "codeowners": [
     "@FaserF"
   ],
@@ -14,8 +11,9 @@
   "issue_tracker": "https://github.com/FaserF/ha-fints/issues",
   "quality_scale": "platinum",
   "requirements": [
-    "fints>=3.1.0",
-    "mt-940==5.1.3"
+    "fints==5.0.1",
+    "mt-940==5.1.3",
+    "pymysql>=1.1.0"
   ],
   "version": "1.0.0"
 }

@@ -9,12 +9,22 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .client import FinTSClient
 from .const import (
     CONF_BANK_CODE,
+    CONF_CONNECTION_TYPE,
     CONF_CUSTOMER_ID,
+    CONF_EB_APP_ID,
+    CONF_EB_ASPSP_NAME,
+    CONF_EB_COUNTRY,
+    CONF_EB_PRIVATE_KEY,
+    CONF_EB_SESSION_ID,
+    CONF_EB_VALID_UNTIL,
+    CONF_FETCH_TRANSACTIONS,
     CONF_LOGIN,
     CONF_PIN,
     CONF_PRODUCT_ID,
@@ -22,34 +32,45 @@ from .const import (
     CONF_SERVER,
     CONF_TAN_MEDIUM,
     CONF_TRANSACTION_DAYS,
+    CONNECTION_TYPE_ENABLE_BANKING,
+    CONNECTION_TYPE_FINTS,
+    DEFAULT_FETCH_TRANSACTIONS,
     DEFAULT_PRODUCT_ID,
+    DEFAULT_PSD2_SCAN_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_TRANSACTION_DAYS,
     DOMAIN,
+    MIN_PSD2_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
 )
-from .repairs import (
-    async_clear_entry_repairs,
-    async_create_connection_repair,
-    async_create_tan_repair,
-    async_delete_connection_repair,
-    async_delete_tan_repair,
-)
+from .enable_banking import EnableBankingClient
 
 _LOGGER = logging.getLogger(__name__)
 
 
 class FinTSDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
-    """Coordinator to manage polling FinTS banking accounts and balances."""
+    """Coordinator to manage polling FinTS or PSD2/Enable Banking accounts and balances."""
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
-        """Initialize the FinTS coordinator."""
+        """Initialize the banking coordinator."""
         self.entry = entry
+        self.connection_type = str(
+            entry.data.get(CONF_CONNECTION_TYPE, CONNECTION_TYPE_FINTS)
+        )
+        is_psd2 = self.connection_type == CONNECTION_TYPE_ENABLE_BANKING
+        default_interval = (
+            DEFAULT_PSD2_SCAN_INTERVAL if is_psd2 else DEFAULT_SCAN_INTERVAL
+        )
+        min_interval = MIN_PSD2_SCAN_INTERVAL if is_psd2 else MIN_SCAN_INTERVAL
         interval_seconds = entry.options.get(
             CONF_SCAN_INTERVAL,
-            entry.data.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
+            entry.data.get(CONF_SCAN_INTERVAL, default_interval),
         )
-        scan_interval = timedelta(seconds=max(interval_seconds, MIN_SCAN_INTERVAL))
+        scan_interval = timedelta(seconds=max(interval_seconds, min_interval))
+        self._psd2_store: Store[dict[str, Any]] | None = (
+            Store(hass, 1, f"{DOMAIN}.psd2_cache.{entry.entry_id}") if is_psd2 else None
+        )
+        self._psd2_cached_at: datetime | None = None
 
         super().__init__(
             hass,
@@ -58,61 +79,193 @@ class FinTSDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             update_interval=scan_interval,
         )
 
-        self.client = FinTSClient(
-            hass=hass,
-            bank_code=entry.data[CONF_BANK_CODE],
-            login=entry.data[CONF_LOGIN],
-            pin=entry.data[CONF_PIN],
-            server=entry.data[CONF_SERVER],
-            customer_id=entry.data.get(CONF_CUSTOMER_ID),
-            product_id=entry.options.get(
-                CONF_PRODUCT_ID,
-                entry.data.get(CONF_PRODUCT_ID, DEFAULT_PRODUCT_ID),
-            ),
-            tan_medium=entry.options.get(
-                CONF_TAN_MEDIUM,
-                entry.data.get(CONF_TAN_MEDIUM),
-            ),
-            transaction_days=entry.options.get(
-                CONF_TRANSACTION_DAYS,
-                entry.data.get(CONF_TRANSACTION_DAYS, DEFAULT_TRANSACTION_DAYS),
-            ),
+        tx_days = entry.options.get(
+            CONF_TRANSACTION_DAYS,
+            entry.data.get(CONF_TRANSACTION_DAYS, DEFAULT_TRANSACTION_DAYS),
         )
+        fetch_tx = bool(
+            entry.options.get(
+                CONF_FETCH_TRANSACTIONS,
+                entry.data.get(CONF_FETCH_TRANSACTIONS, DEFAULT_FETCH_TRANSACTIONS),
+            )
+        )
+
+        if self.connection_type == CONNECTION_TYPE_ENABLE_BANKING:
+            self.client: FinTSClient | EnableBankingClient = EnableBankingClient(
+                hass=hass,
+                app_id=entry.data[CONF_EB_APP_ID],
+                private_key_pem=entry.data[CONF_EB_PRIVATE_KEY],
+                aspsp_name=entry.data[CONF_EB_ASPSP_NAME],
+                country=entry.data.get(CONF_EB_COUNTRY, "DE"),
+                session_id=entry.data.get(CONF_EB_SESSION_ID, ""),
+                valid_until=entry.data.get(CONF_EB_VALID_UNTIL),
+                transaction_days=tx_days,
+                fetch_transactions=fetch_tx,
+            )
+        else:
+            self.client = FinTSClient(
+                hass=hass,
+                bank_code=entry.data[CONF_BANK_CODE],
+                login=entry.data[CONF_LOGIN],
+                pin=entry.data[CONF_PIN],
+                server=entry.data[CONF_SERVER],
+                customer_id=entry.data.get(CONF_CUSTOMER_ID),
+                product_id=entry.options.get(
+                    CONF_PRODUCT_ID,
+                    entry.data.get(CONF_PRODUCT_ID, DEFAULT_PRODUCT_ID),
+                ),
+                tan_medium=entry.options.get(
+                    CONF_TAN_MEDIUM,
+                    entry.data.get(CONF_TAN_MEDIUM),
+                ),
+                transaction_days=tx_days,
+                fetch_transactions=fetch_tx,
+            )
         self.last_update: datetime | None = None
         self._consecutive_failures: int = 0
 
+    async def async_try_load_psd2_cache(self) -> bool:
+        """Load cached PSD2 data on startup to avoid burning the 4/day polling quota."""
+        if self._psd2_store is None:
+            return False
+        cached = await self._psd2_store.async_load()
+        if not isinstance(cached, dict) or not isinstance(cached.get("data"), dict):
+            return False
+        cached_at_str = cached.get("cached_at")
+        if not isinstance(cached_at_str, str):
+            return False
+        try:
+            cached_at = datetime.fromisoformat(cached_at_str)
+        except ValueError:
+            return False
+        if cached_at.tzinfo is None:
+            cached_at = cached_at.replace(tzinfo=UTC)
+        self._psd2_cached_at = cached_at
+        age_seconds = (datetime.now(UTC) - cached_at).total_seconds()
+        interval_seconds = (
+            self.update_interval.total_seconds()
+            if self.update_interval
+            else DEFAULT_PSD2_SCAN_INTERVAL
+        )
+        if age_seconds < interval_seconds:
+            data = dict(cached["data"])
+            data["stale"] = age_seconds > 57600  # >16h
+            self.async_set_updated_data(data)
+            self.last_update = cached_at
+            _LOGGER.debug(
+                "Using cached PSD2 balances for %s (age %.0fs < %ss) to preserve 4/day quota",
+                self.entry.title,
+                age_seconds,
+                interval_seconds,
+            )
+            return True
+        # Populate self.data so graceful fallback works even if boot catch-up fails
+        self.data = dict(cached["data"])
+        return False
+
+    def _create_auth_repair_issue(self) -> None:
+        """Create an HA Repair issue when bank authentication/consent needs renewal."""
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            f"auth_renewal_required_{self.entry.entry_id}",
+            is_fixable=True,
+            is_persistent=True,
+            severity=ir.IssueSeverity.ERROR,
+            data={"entry_id": self.entry.entry_id},
+            translation_key="auth_renewal_required",
+            translation_placeholders={
+                "bank": str(self.entry.title or "Bank"),
+            },
+        )
+
+    def _clear_auth_repair_issue(self) -> None:
+        """Remove auth renewal repair issue once connection succeeds."""
+        ir.async_delete_issue(
+            self.hass, DOMAIN, f"auth_renewal_required_{self.entry.entry_id}"
+        )
+
+    def _update_psd2_expiry_notification(self, data: dict[str, Any]) -> None:
+        """Create a fixable HA Repair issue when PSD2 consent expires in < 8 days."""
+        if self.connection_type != CONNECTION_TYPE_ENABLE_BANKING:
+            return
+        repair_id = f"psd2_consent_expiring_{self.entry.entry_id}"
+        days_rem = data.get("psd2_days_remaining")
+        bank = str(data.get("bank_name") or self.entry.title)
+        if isinstance(days_rem, int) and days_rem < 8:
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                repair_id,
+                is_fixable=True,
+                is_persistent=True,
+                severity=ir.IssueSeverity.WARNING,
+                data={"entry_id": self.entry.entry_id},
+                translation_key="psd2_consent_expiring",
+                translation_placeholders={
+                    "bank": bank,
+                    "days": str(max(days_rem, 0)),
+                },
+            )
+        else:
+            ir.async_delete_issue(self.hass, DOMAIN, repair_id)
+
     async def _async_update_data(self) -> dict[str, Any]:
-        """Fetch the latest banking data from FinTS."""
-        bank_code = self.entry.data[CONF_BANK_CODE]
-        login = self.entry.data[CONF_LOGIN]
+        """Fetch the latest banking data from FinTS or PSD2/Enable Banking."""
         try:
             new_data = await self.client.async_fetch_all_data()
         except ConfigEntryAuthFailed:
-            async_clear_entry_repairs(self.hass, self.entry.entry_id)
+            self._create_auth_repair_issue()
             raise
         except UpdateFailed as err:
-            self._consecutive_failures += 1
-            if self._consecutive_failures >= 3:
-                async_create_connection_repair(
-                    self.hass, self.entry.entry_id, bank_code, str(err)
+            if self.connection_type == CONNECTION_TYPE_ENABLE_BANKING and isinstance(
+                self.data, dict
+            ):
+                _LOGGER.warning(
+                    "PSD2 poll failed for %s (%s); serving cached balances to avoid unavailable state",
+                    self.entry.title,
+                    err,
                 )
+                fallback = dict(self.data)
+                fallback["last_error"] = str(err)
+                fallback["last_update_success"] = False
+                age = (
+                    (datetime.now(UTC) - self._psd2_cached_at).total_seconds()
+                    if self._psd2_cached_at
+                    else 999999.0
+                )
+                fallback["stale"] = (
+                    age > 57600 or "429" in str(err) or "rate limit" in str(err).lower()
+                )
+                return fallback
             raise
 
-        self.last_update = datetime.now(UTC)
-        self._consecutive_failures = 0
-        async_delete_connection_repair(self.hass, self.entry.entry_id)
-
+        now = datetime.now(UTC)
+        self.last_update = now
         if new_data.get("tan_required"):
-            async_create_tan_repair(self.hass, self.entry.entry_id, bank_code, login)
-            if self.data:
-                # Preserve existing accounts and balances during pending 2FA challenge
-                preserved = dict(self.data)
-                preserved["tan_required"] = True
-                preserved["last_update_success"] = False
-                if "auth" in new_data:
-                    preserved["auth"] = new_data["auth"]
-                return preserved
-            return new_data
+            self._create_auth_repair_issue()
+        if new_data.get("tan_required") and self.data:
+            # Preserve existing accounts and balances during pending 2FA challenge
+            preserved = dict(self.data)
+            preserved["tan_required"] = True
+            preserved["last_update_success"] = False
+            if "auth" in new_data:
+                preserved["auth"] = new_data["auth"]
+            return preserved
 
-        async_delete_tan_repair(self.hass, self.entry.entry_id)
+        if not new_data.get("tan_required"):
+            self._clear_auth_repair_issue()
+
+        if self._psd2_store is not None:
+            new_data["stale"] = False
+            new_data["last_error"] = None
+            self._psd2_cached_at = now
+            await self._psd2_store.async_save(
+                {"cached_at": now.isoformat(), "data": new_data}
+            )
+            self._update_psd2_expiry_notification(new_data)
+
+        hub_coord = self.hass.data.get(DOMAIN, {}).get("_hub_coordinator")
+        if hub_coord is not None:
+            self.hass.async_create_task(hub_coord.async_recompute())
         return new_data

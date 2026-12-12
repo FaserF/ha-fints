@@ -68,6 +68,7 @@ async def test_connect_and_test_sca_required(fints_client):
 
 async def test_fetch_all_data_success(fints_client, mock_fints_client):
     """Test fetching all banking accounts, balances, and transactions."""
+    fints_client.fetch_transactions = True
     with patch.object(
         fints_client, "_create_raw_client", return_value=mock_fints_client
     ):

@@ -31,7 +31,8 @@ async def test_diagnostics_redaction(mock_hass, mock_config_entry):
     assert diag["entry_data"]["pin"] == "***REDACTED***"
     assert diag["entry_data"]["login"] == "***REDACTED***"
 
-    # Check IBAN masking in coordinator data
-    acc_diag = diag["coordinator_data"]["accounts"]["DE89370501980000012345"]
+    # Check IBAN masking in coordinator data (both key and value)
+    assert "DE89370501980000012345" not in diag["coordinator_data"]["accounts"]
+    acc_diag = next(iter(diag["coordinator_data"]["accounts"].values()))
     assert "0000" not in acc_diag["iban"]
     assert "****" in acc_diag["iban"]

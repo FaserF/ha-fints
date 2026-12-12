@@ -15,13 +15,47 @@ CONF_PRODUCT_ID = "product_id"
 CONF_TAN_MEDIUM = "tan_medium"
 CONF_SCAN_INTERVAL = "scan_interval"
 CONF_TRANSACTION_DAYS = "transaction_days"
+CONF_FETCH_TRANSACTIONS = "fetch_transactions"
 CONF_INCLUDE_HOLDINGS = "include_holdings"
+
+# Connection type & Enable Banking (PSD2 / Open Banking)
+CONF_CONNECTION_TYPE = "connection_type"
+CONNECTION_TYPE_FINTS = "fints"
+CONNECTION_TYPE_ENABLE_BANKING = "enable_banking"
+CONF_EB_APP_ID = "eb_app_id"
+CONF_EB_PRIVATE_KEY = "eb_private_key"
+CONF_EB_COUNTRY = "eb_country"
+CONF_EB_ASPSP_NAME = "eb_aspsp_name"
+CONF_EB_SESSION_ID = "eb_session_id"
+CONF_EB_VALID_UNTIL = "eb_valid_until"
+CONF_EB_REDIRECT_URL = "eb_redirect_url"
+CONF_DISCOVER_TRADEREPUBLIC = "discover_traderepublic"
+CONF_DISCOVER_TRADING212 = "discover_trading212"
+CONF_INFLATION_MODE = "inflation_mode"
+CONF_INFLATION_RATE = "inflation_rate"
+CONF_ENABLE_GRANULAR_ENTITIES = "enable_granular_entities"
+CONF_MARIADB_ENABLED = "mariadb_enabled"
+CONF_MARIADB_HOST = "mariadb_host"
+CONF_MARIADB_PORT = "mariadb_port"
+CONF_MARIADB_DATABASE = "mariadb_database"
+CONF_MARIADB_USER = "mariadb_user"
+CONF_MARIADB_PASSWORD = "mariadb_password"
+CONF_UI_URL = "ui_url"
 
 # Defaults
 DEFAULT_PRODUCT_ID = "9FA6681DEC0E304684CCAC800"
 DEFAULT_SCAN_INTERVAL = 14400  # 4 hours default
+DEFAULT_PSD2_SCAN_INTERVAL = 21600  # 6 hours default (4x/day PSD2 limit)
 MIN_SCAN_INTERVAL = 1800  # 30 minutes minimum
+MIN_PSD2_SCAN_INTERVAL = 21600  # 6 hours minimum (4x/day PSD2 unattended quota)
 DEFAULT_TRANSACTION_DAYS = 30  # 30 days of transactions
+DEFAULT_FETCH_TRANSACTIONS = False
+DEFAULT_INFLATION_MODE = "auto"
+DEFAULT_INFLATION_RATE = 2.2
+DEFAULT_MARIADB_HOST = "core-mariadb"
+DEFAULT_MARIADB_PORT = 3306
+DEFAULT_MARIADB_DATABASE = "fints_wealth"
+DEFAULT_MARIADB_USER = "fints"
 
 # Entity attributes
 ATTR_ACCOUNT = "account"
@@ -69,3 +103,10 @@ ATTR_STATUS = "status"
 SERVICE_SYNC = "sync"
 SERVICE_GET_TRANSACTIONS = "get_transactions"
 SERVICE_GET_HOLDINGS = "get_holdings"
+SERVICE_GET_STATEMENTS = "get_statements"
+SERVICE_GET_STATUS_PROTOCOL = "get_status_protocol"
+SERVICE_IMPORT_TRANSACTIONS = "import_transactions"
+SERVICE_UPSERT_MANUAL_ACCOUNT = "upsert_manual_account"
+SERVICE_SET_CATEGORY_RULE = "set_category_rule"
+SERVICE_SET_BUDGET = "set_budget"
+SERVICE_SET_ASSET_OVERRIDE = "set_asset_override"

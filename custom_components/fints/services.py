@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from datetime import date
+from pathlib import Path
 from typing import Any
 
 import homeassistant.helpers.config_validation as cv
@@ -11,8 +12,22 @@ import voluptuous as vol
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 
-from .const import DOMAIN, SERVICE_GET_HOLDINGS, SERVICE_GET_TRANSACTIONS, SERVICE_SYNC
+from .const import (
+    DOMAIN,
+    SERVICE_GET_HOLDINGS,
+    SERVICE_GET_STATEMENTS,
+    SERVICE_GET_STATUS_PROTOCOL,
+    SERVICE_GET_TRANSACTIONS,
+    SERVICE_IMPORT_TRANSACTIONS,
+    SERVICE_SET_ASSET_OVERRIDE,
+    SERVICE_SET_BUDGET,
+    SERVICE_SET_CATEGORY_RULE,
+    SERVICE_SYNC,
+    SERVICE_UPSERT_MANUAL_ACCOUNT,
+)
 from .coordinator import FinTSDataUpdateCoordinator
+from .history_store import parse_csv_transactions
+from .hub_coordinator import HUB_COORDINATOR_KEY, FinTSPortfolioHubCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -39,6 +54,92 @@ GET_HOLDINGS_SCHEMA = vol.Schema(
     }
 )
 
+IMPORT_TRANSACTIONS_SCHEMA = vol.Schema(
+    {
+        vol.Required("account_id"): cv.string,
+        vol.Optional("source_type", default="generic_csv"): vol.In(
+            ["ing_csv", "revolut_csv", "generic_csv", "json"]
+        ),
+        vol.Optional("csv_content"): cv.string,
+        vol.Optional("file_path"): cv.string,
+        vol.Optional("entry_id"): cv.string,
+    }
+)
+
+UPSERT_MANUAL_ACCOUNT_SCHEMA = vol.Schema(
+    {
+        vol.Required("account_id"): cv.string,
+        vol.Required("name"): cv.string,
+        vol.Required("balance"): vol.Coerce(float),
+        vol.Optional("account_type", default="girokonto"): vol.In(
+            [
+                "cash",
+                "girokonto",
+                "tagesgeld",
+                "festgeld",
+                "verrechnungskonto",
+                "depot",
+                "other",
+            ]
+        ),
+        vol.Optional("currency", default="EUR"): cv.string,
+        vol.Optional("iban", default=""): cv.string,
+        vol.Optional("interest_rate"): vol.Any(vol.Coerce(float), cv.string),
+        vol.Optional("entry_id"): cv.string,
+    }
+)
+
+SET_CATEGORY_RULE_SCHEMA = vol.Schema(
+    {
+        vol.Required("pattern"): cv.string,
+        vol.Required("category"): cv.string,
+        vol.Optional("entry_id"): cv.string,
+    }
+)
+
+SET_BUDGET_SCHEMA = vol.Schema(
+    {
+        vol.Required("category"): cv.string,
+        vol.Required("monthly_limit"): vol.Coerce(float),
+        vol.Optional("entry_id"): cv.string,
+    }
+)
+
+SET_ASSET_OVERRIDE_SCHEMA = vol.Schema(
+    {
+        vol.Required("identifier"): cv.string,
+        vol.Required("asset_class"): vol.In(["etf", "stock", "crypto", "other"]),
+        vol.Optional("entry_id"): cv.string,
+    }
+)
+
+
+def _resolve_coordinator(
+    hass: HomeAssistant, entry_id: str | None
+) -> FinTSDataUpdateCoordinator:
+    """Resolve target FinTS coordinator by entry_id or first active entry."""
+    coordinators: dict[str, Any] = {
+        k: v
+        for k, v in hass.data.get(DOMAIN, {}).items()
+        if not k.startswith("_") and hasattr(v, "client")
+    }
+    if entry_id:
+        coord = coordinators.get(entry_id)
+        if not coord:
+            raise HomeAssistantError(f"Config entry '{entry_id}' not found.")
+        return coord
+    if not coordinators:
+        raise HomeAssistantError("No active FinTS configuration found.")
+    return next(iter(coordinators.values()))
+
+
+def _resolve_hub_coordinator(hass: HomeAssistant) -> FinTSPortfolioHubCoordinator:
+    """Resolve the central Wealth & Portfolio Hub coordinator."""
+    hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
+    if hub is None:
+        raise HomeAssistantError("Wealth & Portfolio Hub is not initialized.")
+    return hub
+
 
 async def async_setup_services(hass: HomeAssistant) -> None:
     """Register FinTS integration services."""
@@ -48,7 +149,11 @@ async def async_setup_services(hass: HomeAssistant) -> None:
     async def async_handle_sync(call: ServiceCall) -> None:
         """Handle fints.sync service call."""
         entry_id = call.data.get("entry_id")
-        coordinators: dict[str, FinTSDataUpdateCoordinator] = hass.data.get(DOMAIN, {})
+        coordinators: dict[str, Any] = {
+            k: v
+            for k, v in hass.data.get(DOMAIN, {}).items()
+            if not k.startswith("_") and hasattr(v, "client")
+        }
 
         if entry_id:
             if entry_id not in coordinators:
@@ -85,11 +190,25 @@ async def async_setup_services(hass: HomeAssistant) -> None:
                 f"No FinTS account matching IBAN '{iban}' found in active configurations."
             )
 
-        transactions = await target_coordinator.client.async_get_transactions(
-            iban=iban,
-            start_date=start_date,
-            end_date=end_date,
-        )
+        if hasattr(target_coordinator.client, "session_id"):
+            acc_meta = (target_coordinator.data or {}).get("accounts", {}).get(iban, {})
+            uid = str(acc_meta.get("account_number") or iban)
+            from datetime import timedelta
+
+            d_to = end_date or date.today()
+            d_from = start_date or (d_to - timedelta(days=30))
+            transactions = await target_coordinator.client.async_get_transactions(
+                uid,
+                d_from,
+                d_to,
+                call.data.get("status"),
+            )
+        else:
+            transactions = await target_coordinator.client.async_get_transactions(
+                iban=iban,
+                start_date=start_date,
+                end_date=end_date,
+            )
 
         return {
             "iban": iban,
@@ -146,6 +265,85 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         supports_response=SupportsResponse.OPTIONAL,
     )
 
+    async def async_handle_import_transactions(call: ServiceCall) -> dict[str, Any]:
+        """Handle fints.import_transactions service call."""
+        hub = _resolve_hub_coordinator(hass)
+        await hub.history_store.async_load()
+        content = call.data.get("csv_content")
+        file_path = call.data.get("file_path")
+        if not content and file_path:
+            path = Path(file_path)
+            if not path.is_file():
+                raise HomeAssistantError(f"Import file not found: {file_path}")
+            content = await hass.async_add_executor_job(path.read_text, "utf-8")
+        if not content:
+            raise HomeAssistantError("Provide either 'csv_content' or 'file_path'.")
+
+        parsed = parse_csv_transactions(
+            content,
+            source_type=call.data["source_type"],
+            account_id=call.data["account_id"],
+        )
+        added = hub.history_store.upsert_transactions(
+            call.data["account_id"], parsed, source=call.data["source_type"]
+        )
+        await hub.async_recompute()
+        return {"parsed": len(parsed), "added": added}
+
+    async def async_handle_upsert_manual_account(call: ServiceCall) -> None:
+        """Handle fints.upsert_manual_account service call."""
+        hub = _resolve_hub_coordinator(hass)
+        await hub.history_store.async_load()
+        hub.history_store.upsert_manual_account(
+            account_id=call.data["account_id"],
+            name=call.data["name"],
+            balance=call.data["balance"],
+            account_type=call.data["account_type"],
+            currency=call.data["currency"],
+            iban=call.data["iban"],
+            interest_rate=call.data.get("interest_rate"),
+        )
+        await hub.async_recompute()
+
+    async def async_handle_set_category_rule(call: ServiceCall) -> None:
+        """Handle fints.set_category_rule service call."""
+        hub = _resolve_hub_coordinator(hass)
+        await hub.history_store.async_load()
+        hub.history_store.set_category_rule(call.data["pattern"], call.data["category"])
+        await hub.async_recompute()
+
+    async def async_handle_set_budget(call: ServiceCall) -> None:
+        """Handle fints.set_budget service call."""
+        hub = _resolve_hub_coordinator(hass)
+        await hub.history_store.async_load()
+        hub.history_store.set_budget(call.data["category"], call.data["monthly_limit"])
+        await hub.async_recompute()
+
+    async def async_handle_set_asset_override(call: ServiceCall) -> None:
+        """Handle fints.set_asset_override service call."""
+        hub = _resolve_hub_coordinator(hass)
+        await hub.history_store.async_load()
+        hub.history_store.set_asset_override(
+            call.data["identifier"], call.data["asset_class"]
+        )
+        await hub.async_recompute()
+
+    async def async_handle_get_statements(call: ServiceCall) -> dict[str, Any]:
+        """Return cached/fetched bank statement metadata."""
+        coord = _resolve_coordinator(hass, call.data.get("entry_id"))
+        data = coord.data or {}
+        return {
+            "statements_count": data.get("statements_count", 0),
+            "latest_statement_date": data.get("latest_statement_date"),
+            "statements": data.get("statements", []),
+        }
+
+    async def async_handle_get_status_protocol(call: ServiceCall) -> dict[str, Any]:
+        """Return FinTS execution status protocol entries."""
+        coord = _resolve_coordinator(hass, call.data.get("entry_id"))
+        data = coord.data or {}
+        return {"status_protocol": data.get("status_protocol", [])}
+
     hass.services.async_register(
         DOMAIN,
         SERVICE_GET_HOLDINGS,
@@ -153,11 +351,66 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         schema=GET_HOLDINGS_SCHEMA,
         supports_response=SupportsResponse.OPTIONAL,
     )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_GET_STATEMENTS,
+        async_handle_get_statements,
+        schema=SYNC_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_GET_STATUS_PROTOCOL,
+        async_handle_get_status_protocol,
+        schema=SYNC_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_IMPORT_TRANSACTIONS,
+        async_handle_import_transactions,
+        schema=IMPORT_TRANSACTIONS_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_UPSERT_MANUAL_ACCOUNT,
+        async_handle_upsert_manual_account,
+        schema=UPSERT_MANUAL_ACCOUNT_SCHEMA,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_SET_CATEGORY_RULE,
+        async_handle_set_category_rule,
+        schema=SET_CATEGORY_RULE_SCHEMA,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_SET_BUDGET,
+        async_handle_set_budget,
+        schema=SET_BUDGET_SCHEMA,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_SET_ASSET_OVERRIDE,
+        async_handle_set_asset_override,
+        schema=SET_ASSET_OVERRIDE_SCHEMA,
+    )
 
 
 async def async_unload_services(hass: HomeAssistant) -> None:
     """Unload FinTS services if no entries remain."""
     if not hass.data.get(DOMAIN):
-        hass.services.async_remove(DOMAIN, SERVICE_SYNC)
-        hass.services.async_remove(DOMAIN, SERVICE_GET_TRANSACTIONS)
-        hass.services.async_remove(DOMAIN, SERVICE_GET_HOLDINGS)
+        for svc in (
+            SERVICE_SYNC,
+            SERVICE_GET_TRANSACTIONS,
+            SERVICE_GET_HOLDINGS,
+            SERVICE_GET_STATEMENTS,
+            SERVICE_GET_STATUS_PROTOCOL,
+            SERVICE_IMPORT_TRANSACTIONS,
+            SERVICE_UPSERT_MANUAL_ACCOUNT,
+            SERVICE_SET_CATEGORY_RULE,
+            SERVICE_SET_BUDGET,
+            SERVICE_SET_ASSET_OVERRIDE,
+        ):
+            hass.services.async_remove(DOMAIN, svc)

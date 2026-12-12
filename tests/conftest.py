@@ -1,5 +1,6 @@
 """Pytest configuration and mocks for the FinTS Banking integration tests."""
 
+import importlib.machinery
 import sys
 import types
 from dataclasses import dataclass
@@ -29,6 +30,8 @@ if sys.platform == "win32":
 
 if "voluptuous" not in sys.modules:
     vol_mock = MagicMock()
+    vol_mock.__name__ = "voluptuous"
+    vol_mock.__spec__ = None
     vol_mock.Schema = lambda schema, *args, **kwargs: schema
     vol_mock.Required = lambda key, *args, **kwargs: key
     vol_mock.Optional = lambda key, *args, **kwargs: key
@@ -84,7 +87,11 @@ def mock_submodule(name: str) -> None:
         full_name = ".".join(parts[:i])
         if full_name not in sys.modules:
             mock = MagicMock()
+            mock.__name__ = full_name
             mock.__path__ = []
+            mock.__spec__ = importlib.machinery.ModuleSpec(
+                full_name, None, is_package=True
+            )
             sys.modules[full_name] = mock
             if i > 1:
                 parent_name = ".".join(parts[: i - 1])
@@ -92,6 +99,8 @@ def mock_submodule(name: str) -> None:
         else:
             if not hasattr(sys.modules[full_name], "__path__"):
                 sys.modules[full_name].__path__ = []
+            if not hasattr(sys.modules[full_name], "__spec__"):
+                sys.modules[full_name].__spec__ = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -271,12 +280,14 @@ class MockOptionsFlow:
         step_id: str,
         data_schema: Any = None,
         errors: dict[str, str] | None = None,
+        description_placeholders: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         return {
             "type": "form",
             "step_id": step_id,
             "data_schema": data_schema,
             "errors": errors or {},
+            "description_placeholders": description_placeholders or {},
         }
 
     def async_create_entry(
@@ -295,11 +306,19 @@ mock_submodule("homeassistant.helpers.entity")
 mock_submodule("homeassistant.helpers.entity_platform")
 mock_submodule("homeassistant.helpers.config_validation")
 mock_submodule("homeassistant.helpers.device_registry")
+mock_submodule("homeassistant.helpers.entity_registry")
+mock_submodule("homeassistant.helpers.issue_registry")
+mock_submodule("homeassistant.helpers.event")
+mock_submodule("homeassistant.helpers.network")
+mock_submodule("homeassistant.helpers.aiohttp_client")
+mock_submodule("homeassistant.helpers.storage")
 mock_submodule("homeassistant.helpers.selector")
 mock_submodule("homeassistant.helpers.typing")
 mock_submodule("homeassistant.components.sensor")
 mock_submodule("homeassistant.components.binary_sensor")
 mock_submodule("homeassistant.components.button")
+mock_submodule("homeassistant.components.repairs")
+mock_submodule("homeassistant.components.file_upload")
 
 ha_typing = sys.modules["homeassistant.helpers.typing"]
 ha_typing.ConfigType = dict[str, Any]
@@ -348,6 +367,24 @@ coord_module.UpdateFailed = MockUpdateFailed
 
 entity_module = sys.modules["homeassistant.helpers.entity"]
 entity_module.Entity = MockEntity
+
+dr_module = sys.modules["homeassistant.helpers.device_registry"]
+dr_module.DeviceInfo = lambda **kwargs: dict(**kwargs)
+dr_module.ChildDeviceInfo = lambda **kwargs: dict(**kwargs)
+
+storage_module = sys.modules["homeassistant.helpers.storage"]
+storage_module.Store = lambda *a, **kw: MagicMock(
+    async_load=AsyncMock(return_value=None),
+    async_save=AsyncMock(return_value=None),
+)
+
+er_module = sys.modules["homeassistant.helpers.entity_registry"]
+er_module.async_get = MagicMock(
+    return_value=MagicMock(
+        async_get_entity_id=MagicMock(return_value=None),
+        async_get=MagicMock(return_value=None),
+    )
+)
 
 dev_reg = sys.modules["homeassistant.helpers.device_registry"]
 dev_reg.DeviceInfo = dict

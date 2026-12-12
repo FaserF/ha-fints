@@ -5,14 +5,20 @@ from __future__ import annotations
 import logging
 
 from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
-from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
-from homeassistant.helpers import config_validation as cv
+from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, Platform
+from homeassistant.core import Event, HomeAssistant
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN
 from .coordinator import FinTSDataUpdateCoordinator
-from .repairs import async_clear_entry_repairs
+from .hub_coordinator import (
+    HUB_COORDINATOR_KEY,
+    HUB_ENTITIES_ADDED_KEY,
+    FinTSPortfolioHubCoordinator,
+)
 from .services import async_setup_services, async_unload_services
 
 _LOGGER = logging.getLogger(__name__)
@@ -39,15 +45,67 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
+def _async_cleanup_legacy_entities_and_devices(
+    hass: HomeAssistant, entry: ConfigEntry
+) -> None:
+    """Remove consolidated legacy entities and clear sw_version on bank/account devices."""
+    ent_reg = er.async_get(hass)
+    legacy_specs = (
+        ("binary_sensor", f"{entry.entry_id}_tan_required"),
+        ("sensor", f"{entry.entry_id}_bank_name"),
+        ("sensor", f"{entry.entry_id}_active_tan"),
+    )
+    for platform, unique_id in legacy_specs:
+        entity_id = ent_reg.async_get_entity_id(platform, DOMAIN, unique_id)
+        if entity_id:
+            ent_reg.async_remove(entity_id)
+
+    dev_reg = dr.async_get(hass)
+    for device in dr.async_entries_for_config_entry(dev_reg, entry.entry_id):
+        if (DOMAIN, "portfolio_hub") not in device.identifiers and device.sw_version:
+            dev_reg.async_update_device(device.id, sw_version=None)
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up FinTS Banking from a config entry."""
-    coordinator = FinTSDataUpdateCoordinator(hass, entry)
-    await coordinator.async_config_entry_first_refresh()
+    domain_data = hass.data.setdefault(DOMAIN, {})
+    if HUB_COORDINATOR_KEY not in domain_data:
+        domain_data[HUB_COORDINATOR_KEY] = FinTSPortfolioHubCoordinator(hass)
 
-    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
+    coordinator = FinTSDataUpdateCoordinator(hass, entry)
+    if not await coordinator.async_try_load_psd2_cache():
+        await coordinator.async_config_entry_first_refresh()
+    domain_data[entry.entry_id] = coordinator
+
+    hub_coord: FinTSPortfolioHubCoordinator = domain_data[HUB_COORDINATOR_KEY]
+    await hub_coord.async_recompute()
 
     await async_setup_services(hass)
+    _async_cleanup_legacy_entities_and_devices(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    async def _async_refresh_external_brokers(_event_or_now: Event | object) -> None:
+        await hub_coord.async_recompute()
+
+    if hass.is_running:
+        entry.async_on_unload(
+            async_call_later(hass, 30, _async_refresh_external_brokers)
+        )
+    else:
+        fired = False
+
+        async def _on_started(event: Event) -> None:
+            nonlocal fired
+            fired = True
+            await _async_refresh_external_brokers(event)
+
+        unsub = hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, _on_started)
+
+        def _cleanup_started_listener() -> None:
+            if not fired:
+                unsub()
+
+        entry.async_on_unload(_cleanup_started_listener)
 
     entry.async_on_unload(entry.add_update_listener(async_update_listener))
     return True
@@ -57,8 +115,16 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload a FinTS config entry."""
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
-        hass.data[DOMAIN].pop(entry.entry_id, None)
-        async_clear_entry_repairs(hass, entry.entry_id)
+        domain_data = hass.data.get(DOMAIN, {})
+        domain_data.pop(entry.entry_id, None)
+        remaining_banks = [k for k in domain_data if not k.startswith("_")]
+        if not remaining_banks:
+            domain_data.pop(HUB_COORDINATOR_KEY, None)
+            domain_data.pop(HUB_ENTITIES_ADDED_KEY, None)
+        else:
+            hub_coord = domain_data.get(HUB_COORDINATOR_KEY)
+            if hub_coord is not None:
+                await hub_coord.async_recompute()
         await async_unload_services(hass)
     return unload_ok
 

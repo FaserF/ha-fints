@@ -50,33 +50,51 @@ def mask_iban(iban: str | None) -> str:
 
 
 def mask_sensitive_data(data: Any) -> Any:
-    """Recursively scrub sensitive credentials (PIN, passwords, logins, IBANs) from data structures."""
+    """Recursively scrub sensitive credentials (PIN, passwords, keys, sessions, IBANs) from data structures."""
     sensitive_keys = {
         CONF_PIN,
         "pin",
         "password",
         "passwd",
+        "mariadb_password",
         "token",
         "secret",
         "access_token",
         "refresh_token",
+        "private_key",
+        "eb_private_key",
+        "session_id",
+        "eb_session_id",
+        "eb_app_id",
+        "app_id",
         CONF_LOGIN,
         "login",
         "username",
         "user_id",
         "customer_id",
+        "owner_name",
+        "applicant_name",
+        "purpose",
     }
 
     if isinstance(data, dict):
         masked_dict = {}
         for key, value in data.items():
-            key_lower = str(key).lower()
+            key_str = str(key)
+            key_lower = key_str.lower()
+            out_key = (
+                mask_iban(key_str)
+                if len(key_str) >= 15
+                and key_str[:2].isalpha()
+                and key_str[2:].isalnum()
+                else key
+            )
             if key_lower in sensitive_keys:
-                masked_dict[key] = "***REDACTED***"
+                masked_dict[out_key] = "***REDACTED***"
             elif key_lower in ("iban", "accountnumber", "account_number"):
-                masked_dict[key] = mask_iban(str(value)) if value else value
+                masked_dict[out_key] = mask_iban(str(value)) if value else value
             else:
-                masked_dict[key] = mask_sensitive_data(value)
+                masked_dict[out_key] = mask_sensitive_data(value)
         return masked_dict
     elif isinstance(data, list):
         return [mask_sensitive_data(item) for item in data]
@@ -85,29 +103,38 @@ def mask_sensitive_data(data: Any) -> Any:
     return data
 
 
-def get_bank_device_info(entry: ConfigEntry, version: str) -> DeviceInfo:
+def get_bank_device_info(entry: ConfigEntry, version: str = "") -> DeviceInfo:
     """Return DeviceInfo for the bank institution / gateway."""
+    conn_type = entry.data.get("connection_type", "fints")
+    if conn_type == "enable_banking":
+        aspsp = entry.data.get("eb_aspsp_name", "Open Banking")
+        return DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)},
+            name=f"PSD2 Bank ({aspsp})",
+            manufacturer="Enable Banking (PSD2)",
+            model="Open Banking Gateway",
+        )
     bank_code = entry.data.get(CONF_BANK_CODE, "Unknown")
     return DeviceInfo(
         identifiers={(DOMAIN, entry.entry_id)},
         name=f"FinTS Bank ({bank_code})",
         manufacturer="FinTS / HBCI",
         model="Banking Gateway",
-        sw_version=version,
     )
 
 
-def get_bank_device_id(hass: HomeAssistant, entry: ConfigEntry, version: str) -> str:
+def get_bank_device_id(
+    hass: HomeAssistant, entry: ConfigEntry, version: str = ""
+) -> str:
     """Return the device registry ID of the parent FinTS bank gateway device."""
     bank_info = get_bank_device_info(entry, version)
     dev_reg = dr.async_get(hass)
     device = dev_reg.async_get_or_create(
         config_entry_id=entry.entry_id,
-        identifiers=bank_info["identifiers"],
+        identifiers=bank_info.get("identifiers", set()),
         name=bank_info.get("name"),
         manufacturer=bank_info.get("manufacturer"),
         model=bank_info.get("model"),
-        sw_version=bank_info.get("sw_version"),
     )
     return device.id
 
@@ -117,7 +144,7 @@ def get_account_device_info(
     iban: str,
     bic: str | None,
     bank_code: str | None,
-    version: str,
+    version: str = "",
     via_device_id: str | None = None,
 ) -> ChildDeviceInfo | DeviceInfo:
     """Return DeviceInfo or ChildDeviceInfo for a specific bank account."""
@@ -134,5 +161,84 @@ def get_account_device_info(
         name=f"Account {masked}",
         manufacturer=manufacturer,
         model="Bank Account",
-        sw_version=version,
     )
+
+
+def normalize_fints_tx(tx: Any, default_currency: str = "EUR") -> dict[str, Any]:
+    """Normalize a python-fints transaction object into a serializable dictionary."""
+    data = (
+        getattr(tx, "data", {})
+        if hasattr(tx, "data")
+        else (tx if isinstance(tx, dict) else {})
+    )
+    tx_amt = 0.0
+    tx_curr = default_currency
+    amt_obj = data.get("amount")
+    if amt_obj is not None:
+        if hasattr(amt_obj, "amount"):
+            tx_amt = float(amt_obj.amount)
+            tx_curr = getattr(amt_obj, "currency", default_currency) or default_currency
+        elif isinstance(amt_obj, (int, float)):
+            tx_amt = float(amt_obj)
+    return {
+        "amount": tx_amt,
+        "currency": tx_curr,
+        "date": str(data.get("date") or data.get("entry_date") or ""),
+        "purpose": str(data.get("purpose") or data.get("remittance_information") or ""),
+        "applicant_name": str(data.get("applicant_name") or data.get("name") or ""),
+    }
+
+
+def fetch_fints_bank_extras(client: Any) -> dict[str, Any]:
+    """Safely fetch optional bank info, communication endpoints, statements, and status protocol."""
+    extras: dict[str, Any] = {
+        "bank_info": None,
+        "communication_endpoints": [],
+        "statements_count": 0,
+        "latest_statement_date": None,
+        "statements": [],
+        "status_protocol": [],
+    }
+    try:
+        info = client.get_information()
+        if isinstance(info, dict):
+            bpd = info.get("bank") or {}
+            extras["bank_info"] = {
+                "name": str(bpd.get("name") or ""),
+                "supported_operations": len(bpd.get("supported_operations") or {}),
+            }
+    except Exception:
+        pass
+    try:
+        eps = client.get_communication_endpoints()
+        if isinstance(eps, list):
+            extras["communication_endpoints"] = [str(e) for e in eps[:10]]
+    except Exception:
+        pass
+    try:
+        stmts = client.get_statements()
+        if isinstance(stmts, list):
+            extras["statements_count"] = len(stmts)
+            dates = [
+                str(getattr(s, "date", "") or "")
+                for s in stmts
+                if getattr(s, "date", None)
+            ]
+            if dates:
+                extras["latest_statement_date"] = max(dates)
+            extras["statements"] = [
+                {
+                    "number": str(getattr(s, "statement_number", "")),
+                    "date": str(getattr(s, "date", "")),
+                }
+                for s in stmts[:10]
+            ]
+    except Exception:
+        pass
+    try:
+        proto = client.get_status_protocol()
+        if isinstance(proto, list):
+            extras["status_protocol"] = [str(p) for p in proto[:10]]
+    except Exception:
+        pass
+    return extras
