@@ -75,7 +75,7 @@ def _validate_pem_private_key(pem_text: str) -> bool:
 
 
 if TYPE_CHECKING:
-    _FlowBase = config_entries.ConfigFlow
+    from homeassistant.config_entries import ConfigFlow as _FlowBase
 else:
     _FlowBase = object
 
