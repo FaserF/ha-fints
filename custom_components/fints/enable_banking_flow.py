@@ -225,10 +225,22 @@ class EnableBankingFlowMixin(_FlowBase):
                                     ).upper()
                                     self._eb_aspsps = all_aspsps
                         if match is not None:
+                            _LOGGER.info(
+                                "Matched Enable Banking ASPSP preset '%s' -> '%s' (%s)",
+                                preset_bank,
+                                match["name"],
+                                match_country,
+                            )
                             self._eb_data[CONF_EB_ASPSP_NAME] = str(match["name"])
                             self._eb_data[CONF_EB_COUNTRY] = match_country
                             self._eb_data["eb_psu_type"] = "personal"
                             return await self._async_prepare_eb_auth(errors)
+                        _LOGGER.warning(
+                            "No Enable Banking ASPSP match found for '%s' in %s or global list (%d entries)",
+                            preset_bank,
+                            country,
+                            len(self._eb_aspsps),
+                        )
                     return await self.async_step_eb_select_bank()
 
         default_app_id = existing.data.get(CONF_EB_APP_ID, "") if existing else ""
@@ -285,24 +297,41 @@ class EnableBankingFlowMixin(_FlowBase):
 
         from .fints_banks import PSD2_ASPSP_NAMES
 
-        by_name: dict[str, str] = {
-            str(a["name"]): (
-                f"{a['name']} ({a['bic']})" if a.get("bic") else str(a["name"])
-            )
-            for a in self._eb_aspsps
-            if a.get("name")
-        }
-        for preset_name in PSD2_ASPSP_NAMES.values():
-            if preset_name and preset_name not in by_name:
-                by_name[preset_name] = preset_name
+        by_name: dict[str, str] = {}
+        for a in self._eb_aspsps:
+            name = str(a.get("name") or "").strip()
+            if not name:
+                continue
+            cc = str(
+                a.get("country") or self._eb_data.get(CONF_EB_COUNTRY) or ""
+            ).upper()
+            bic = str(a.get("bic") or "")
+            key = f"{name}::{cc}" if cc else name
+            parts = [p for p in (cc, bic) if p]
+            by_name[key] = f"{name} ({' · '.join(parts)})" if parts else name
+
+        # Only add preset fallback if the live API returned zero entries
+        if not by_name:
+            for preset_name in PSD2_ASPSP_NAMES.values():
+                if preset_name:
+                    by_name[preset_name] = preset_name
+
         options = [
             SelectOptionDict(value=k, label=by_name[k])
-            for k in sorted(by_name, key=lambda s: s.lower())
+            for k in sorted(by_name, key=lambda s: by_name[s].lower())
         ]
-        selected_default = str(self._eb_data.get(CONF_EB_ASPSP_NAME) or "")
+        target_name = str(
+            self._eb_data.get(CONF_EB_ASPSP_NAME)
+            or getattr(self, "_eb_preset_bank", "")
+            or ""
+        ).lower()
+        selected_default = next(
+            (k for k in options if target_name and target_name in k["value"].lower()),
+            None,
+        )
         field_key = (
-            vol.Required(CONF_EB_ASPSP_NAME, default=selected_default)
-            if selected_default and selected_default in by_name
+            vol.Required(CONF_EB_ASPSP_NAME, default=selected_default["value"])
+            if selected_default is not None
             else vol.Required(CONF_EB_ASPSP_NAME)
         )
         schema = vol.Schema(
@@ -375,24 +404,41 @@ class EnableBankingFlowMixin(_FlowBase):
         """Render the sorted PSD2 bank selector form with error feedback."""
         from .fints_banks import PSD2_ASPSP_NAMES
 
-        by_name: dict[str, str] = {
-            str(a["name"]): (
-                f"{a['name']} ({a['bic']})" if a.get("bic") else str(a["name"])
-            )
-            for a in self._eb_aspsps
-            if a.get("name")
-        }
-        for preset_name in PSD2_ASPSP_NAMES.values():
-            if preset_name and preset_name not in by_name:
-                by_name[preset_name] = preset_name
+        by_name: dict[str, str] = {}
+        for a in self._eb_aspsps:
+            name = str(a.get("name") or "").strip()
+            if not name:
+                continue
+            cc = str(
+                a.get("country") or self._eb_data.get(CONF_EB_COUNTRY) or ""
+            ).upper()
+            bic = str(a.get("bic") or "")
+            key = f"{name}::{cc}" if cc else name
+            parts = [p for p in (cc, bic) if p]
+            by_name[key] = f"{name} ({' · '.join(parts)})" if parts else name
+
+        # Only add preset fallback if the live API returned zero entries
+        if not by_name:
+            for preset_name in PSD2_ASPSP_NAMES.values():
+                if preset_name:
+                    by_name[preset_name] = preset_name
+
         options = [
             SelectOptionDict(value=k, label=by_name[k])
-            for k in sorted(by_name, key=lambda s: s.lower())
+            for k in sorted(by_name, key=lambda s: by_name[s].lower())
         ]
-        selected_default = str(self._eb_data.get(CONF_EB_ASPSP_NAME) or "")
+        target_name = str(
+            self._eb_data.get(CONF_EB_ASPSP_NAME)
+            or getattr(self, "_eb_preset_bank", "")
+            or ""
+        ).lower()
+        selected_default = next(
+            (k for k in options if target_name and target_name in k["value"].lower()),
+            None,
+        )
         field_key = (
-            vol.Required(CONF_EB_ASPSP_NAME, default=selected_default)
-            if selected_default and selected_default in by_name
+            vol.Required(CONF_EB_ASPSP_NAME, default=selected_default["value"])
+            if selected_default is not None
             else vol.Required(CONF_EB_ASPSP_NAME)
         )
         schema = vol.Schema(
