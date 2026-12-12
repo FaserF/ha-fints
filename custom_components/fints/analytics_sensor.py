@@ -539,11 +539,15 @@ def build_analytics_sensors(
     _coordinator: Any,
     entry: ConfigEntry,
     version: str,
+    hass: Any = None,
 ) -> list[SensorEntity]:
     """Create central Wealth & Portfolio Hub sensors once across all FinTS entries."""
-    hass = (
-        entry._hass if hasattr(entry, "_hass") else getattr(_coordinator, "hass", None)
-    )
+    if hass is None:
+        hass = (
+            entry._hass
+            if hasattr(entry, "_hass")
+            else getattr(_coordinator, "hass", None)
+        )
     if hass is None:
         return []
     domain_data = hass.data.get(DOMAIN, {})

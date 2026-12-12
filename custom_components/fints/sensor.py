@@ -113,7 +113,7 @@ async def async_setup_entry(
     version = get_integration_version(hass)
     conn_type = entry.data.get(CONF_CONNECTION_TYPE)
     if conn_type == CONNECTION_TYPE_HUB:
-        async_add_entities(build_analytics_sensors(None, entry, version))
+        async_add_entities(build_analytics_sensors(None, entry, version, hass=hass))
         return
 
     coordinator: FinTSDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
