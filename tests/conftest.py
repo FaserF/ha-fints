@@ -47,6 +47,7 @@ def mock_submodule(name: str) -> None:
         if full_name not in sys.modules:
             mock = MagicMock()
             mock.__path__ = []
+            mock.__spec__ = None
             sys.modules[full_name] = mock
             if i > 1:
                 parent_name = ".".join(parts[: i - 1])
@@ -54,6 +55,8 @@ def mock_submodule(name: str) -> None:
         else:
             if not hasattr(sys.modules[full_name], "__path__"):
                 sys.modules[full_name].__path__ = []
+            if not hasattr(sys.modules[full_name], "__spec__"):
+                sys.modules[full_name].__spec__ = None
 
 
 @dataclass(frozen=True, kw_only=True)
