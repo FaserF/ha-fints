@@ -12,7 +12,12 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.typing import ConfigType
 
-from .const import DOMAIN
+from .const import (
+    CONF_CONNECTION_TYPE,
+    CONNECTION_TYPE_ENABLE_BANKING,
+    CONNECTION_TYPE_HUB,
+    DOMAIN,
+)
 from .coordinator import FinTSDataUpdateCoordinator
 from .hub_coordinator import (
     HUB_COORDINATOR_KEY,
@@ -53,6 +58,13 @@ def _async_cleanup_legacy_entities_and_devices(
         ("sensor", f"{entry.entry_id}_bank_name"),
         ("sensor", f"{entry.entry_id}_active_tan"),
     )
+    if entry.data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_ENABLE_BANKING:
+        legacy_specs.extend(
+            [
+                ("sensor", f"{entry.entry_id}_total_holdings"),
+                ("sensor", f"{entry.entry_id}_net_worth"),
+            ]
+        )
     for platform, unique_id in legacy_specs:
         entity_id = ent_reg.async_get_entity_id(platform, DOMAIN, unique_id)
         if entity_id:
@@ -65,18 +77,35 @@ def _async_cleanup_legacy_entities_and_devices(
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Set up FinTS Banking from a config entry."""
+    """Set up FinTS / PSD2 Banking or standalone Wealth & Portfolio Hub."""
     domain_data = hass.data.setdefault(DOMAIN, {})
     if HUB_COORDINATOR_KEY not in domain_data:
         domain_data[HUB_COORDINATOR_KEY] = FinTSPortfolioHubCoordinator(hass)
+    hub_coord: FinTSPortfolioHubCoordinator = domain_data[HUB_COORDINATOR_KEY]
+
+    if entry.data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_HUB:
+        await hub_coord.async_recompute()
+        await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
+        entry.async_on_unload(entry.add_update_listener(async_update_listener))
+        return True
 
     coordinator = FinTSDataUpdateCoordinator(hass, entry)
     if not await coordinator.async_try_load_psd2_cache():
         await coordinator.async_config_entry_first_refresh()
     domain_data[entry.entry_id] = coordinator
 
-    hub_coord: FinTSPortfolioHubCoordinator = domain_data[HUB_COORDINATOR_KEY]
     await hub_coord.async_recompute()
+
+    # Ensure standalone Wealth & Portfolio Hub entry exists once across all banks
+    if not any(
+        e.data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_HUB
+        for e in hass.config_entries.async_entries(DOMAIN)
+    ):
+        hass.async_create_task(
+            hass.config_entries.flow.async_init(
+                DOMAIN, context={"source": "hub"}, data={}
+            )
+        )
 
     await async_setup_services(hass)
     _async_cleanup_legacy_entities_and_devices(hass, entry)
@@ -111,7 +140,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload a FinTS config entry."""
-    unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    platforms = (
+        [Platform.SENSOR]
+        if entry.data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_HUB
+        else PLATFORMS
+    )
+    unload_ok = await hass.config_entries.async_unload_platforms(entry, platforms)
     if unload_ok:
         domain_data = hass.data.get(DOMAIN, {})
         domain_data.pop(entry.entry_id, None)

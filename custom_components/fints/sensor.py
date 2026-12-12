@@ -46,11 +46,14 @@ from .const import (
     ATTR_TRANSACTION_COUNT,
     CONF_BANK_CODE,
     CONF_BLZ,
+    CONF_CONNECTION_TYPE,
     CONF_CUSTOMER_ID,
     CONF_LOGIN,
     CONF_PIN,
     CONF_PRODUCT_ID,
     CONF_SERVER,
+    CONNECTION_TYPE_ENABLE_BANKING,
+    CONNECTION_TYPE_HUB,
     DEFAULT_PRODUCT_ID,
     DOMAIN,
 )
@@ -106,15 +109,22 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up FinTS banking sensors from config entry."""
-    coordinator: FinTSDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
+    """Set up FinTS / PSD2 banking sensors or standalone Wealth & Portfolio Hub."""
     version = get_integration_version(hass)
+    conn_type = entry.data.get(CONF_CONNECTION_TYPE)
+    if conn_type == CONNECTION_TYPE_HUB:
+        async_add_entities(build_analytics_sensors(None, entry, version))
+        return
+
+    coordinator: FinTSDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
+    is_psd2 = conn_type == CONNECTION_TYPE_ENABLE_BANKING
 
     entities: list[SensorEntity] = [
         FinTSTotalBalanceSensor(coordinator, entry, version),
-        FinTSTotalHoldingsSensor(coordinator, entry, version),
-        FinTSNetWorthSensor(coordinator, entry, version),
     ]
+    if not is_psd2:
+        entities.append(FinTSTotalHoldingsSensor(coordinator, entry, version))
+        entities.append(FinTSNetWorthSensor(coordinator, entry, version))
 
     # Add balance account sensors
     accounts = coordinator.data.get("accounts", {}) if coordinator.data else {}
@@ -122,14 +132,15 @@ async def async_setup_entry(
         entities.append(FinTSAccountBalanceSensor(coordinator, entry, key, version))
         entities.append(FinTSLastTransactionSensor(coordinator, entry, key, version))
 
-    # Add holdings / depot account sensors
-    holdings_accounts = (
-        coordinator.data.get("holdings_accounts", {}) if coordinator.data else {}
-    )
-    for key in holdings_accounts:
-        entities.append(FinTSHoldingsAccountSensor(coordinator, entry, key, version))
-
-    entities.extend(build_analytics_sensors(coordinator, entry, version))
+    # Add holdings / depot account sensors (FinTS only — PSD2 does not support depots)
+    if not is_psd2:
+        holdings_accounts = (
+            coordinator.data.get("holdings_accounts", {}) if coordinator.data else {}
+        )
+        for key in holdings_accounts:
+            entities.append(
+                FinTSHoldingsAccountSensor(coordinator, entry, key, version)
+            )
 
     async_add_entities(entities)
 

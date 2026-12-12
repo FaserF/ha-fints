@@ -8,7 +8,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN
+from .const import CONF_CONNECTION_TYPE, CONNECTION_TYPE_HUB, DOMAIN
 from .coordinator import FinTSDataUpdateCoordinator
 from .helpers import get_bank_device_info, get_integration_version
 
@@ -19,6 +19,8 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up FinTS button entities."""
+    if entry.data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_HUB:
+        return
     coordinator: FinTSDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
     version = get_integration_version(hass)
 

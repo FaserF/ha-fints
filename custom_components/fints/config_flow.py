@@ -48,6 +48,7 @@ from .const import (
     CONF_TRANSACTION_DAYS,
     CONNECTION_TYPE_ENABLE_BANKING,
     CONNECTION_TYPE_FINTS,
+    CONNECTION_TYPE_HUB,
     DEFAULT_FETCH_TRANSACTIONS,
     DEFAULT_INFLATION_MODE,
     DEFAULT_INFLATION_RATE,
@@ -95,6 +96,17 @@ class FinTSConfigFlow(EnableBankingFlowMixin, config_entries.ConfigFlow, domain=
         self._eb_data: dict[str, Any] = {}
         self._eb_aspsps: list[dict[str, Any]] = []
         self._eb_auth_url: str = ""
+
+    async def async_step_hub(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Auto-create the single standalone Wealth & Portfolio Hub entry."""
+        await self.async_set_unique_id("portfolio_hub")
+        self._abort_if_unique_id_configured()
+        return self.async_create_entry(
+            title="Wealth & Portfolio Hub",
+            data={CONF_CONNECTION_TYPE: CONNECTION_TYPE_HUB},
+        )
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
