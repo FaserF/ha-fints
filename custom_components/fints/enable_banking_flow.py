@@ -193,8 +193,11 @@ class EnableBankingFlowMixin(_FlowBase):
             return await self._async_prepare_eb_auth(errors)
 
         options = [
-            SelectOptionDict(value=str(a["name"]), label=str(a["name"]))
-            for a in sorted(self._eb_aspsps, key=lambda x: str(x["name"]))
+            SelectOptionDict(
+                value=str(a["name"]),
+                label=f"{a['name']} ({a['bic']})" if a.get("bic") else str(a["name"]),
+            )
+            for a in sorted(self._eb_aspsps, key=lambda x: str(x["name"]).lower())
         ]
         schema = vol.Schema(
             {

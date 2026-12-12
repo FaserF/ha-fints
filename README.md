@@ -67,7 +67,7 @@ A secure, privacy-focused Home Assistant integration for German/Austrian **FinTS
 | **Targobank** | `30020900` | `https://fints.targobank.de/fints` |
 | **Triodos Bank** | `50031000` | `https://fints1.atruvia.de/cgi-bin/hbciservlet` |
 
-*For exact regional BLZ/URLs, check the [official ZKA/FinTS Bank Directory](https://www.hbci-zka.de/institute/institut_auswahl.htm).*
+*For additional regional BLZ/URLs, see [FinTS.org](https://www.fints.org/de/) or select your bank directly in the Home Assistant setup flow (powered by the live AqBanking directory).*
 
 ### 2. PSD2 / Open Banking (Enable Banking)
 
@@ -121,7 +121,7 @@ Supports **2,500+ European banks & neobanks** via official PSD2 APIs (browse the
 
 Where to find each required field:
 - **Bank Code (BLZ)**: Your bank's 8-digit German Bankleitzahl (digits 5–12 of your IBAN, e.g., `50010517` for ING).
-- **FinTS Server URL**: Copy the HTTPS endpoint from the [Supported Banks](#-supported-banks) table above or look up your exact bank in the [official ZKA/FinTS Bank Directory](https://www.hbci-zka.de/institute/institut_auswahl.htm).
+- **FinTS Server URL**: Automatically pre-filled when picking your bank in the setup flow, or copy from the [Supported Banks](#-supported-banks) table / [FinTS.org](https://www.fints.org/de/).
 - **Login / Username**: Your online banking username, *Legitimations-ID* (Sparkasse), or *VR-NetKey* / *Alias* (Volksbank) — typically **not** your IBAN or account number.
 - **PIN**: Your regular online banking PIN / password (for ING, the 5-digit PIN; ensure FinTS/HBCI is enabled in your bank's security settings if applicable).
 - **Customer ID (Optional)**: Leave blank for most banks (ING, DKB, Commerzbank). Only fill in if your bank explicitly separates login ID and *Kunden-ID*.

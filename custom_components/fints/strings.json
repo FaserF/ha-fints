@@ -10,14 +10,14 @@
       },
       "fints_bank_select": {
         "title": "Select Your FinTS Bank",
-        "description": "Pick your bank from the list to pre-fill BLZ & FinTS Server URL automatically, or choose **Manual / Other Bank**. For regional Sparkassen/Volksbanken, see [Official ZKA/FinTS Bank Lookup](https://www.hbci-zka.de/institute/institut_auswahl.htm).",
+        "description": "Pick your bank from the live FinTS directory (1,200+ German banks) to pre-fill BLZ & Server URL automatically, or choose **Manual / Other Bank**. Info: [FinTS.org](https://www.fints.org/de/).",
         "data": {
           "fints_bank_preset": "Bank / Institution"
         }
       },
       "fints_setup": {
         "title": "FinTS 3.0 / HBCI Setup",
-        "description": "Enter your online banking credentials. Need help finding your BLZ or FinTS Server URL?\n- [Supported Banks & Server URLs](https://github.com/FaserF/ha-fints#-supported-banks)\n- [Official ZKA/FinTS Bank Lookup](https://www.hbci-zka.de/institute/institut_auswahl.htm)\n\n**Tips:** Use your Online Banking Login / Legitimations-ID / VR-NetKey (usually **not** your IBAN). Leave **Customer ID** empty unless required by your bank, and keep the pre-filled **Product ID**.",
+        "description": "Enter your online banking credentials. Need help finding your BLZ or FinTS Server URL?\n- [Supported Banks & Server URLs](https://github.com/FaserF/ha-fints#-supported-banks)\n- [FinTS.org Official Portal](https://www.fints.org/de/)\n\n**Tips:** Use your Online Banking Login / Legitimations-ID / VR-NetKey (usually **not** your IBAN). Leave **Customer ID** empty unless required by your bank, and keep the pre-filled **Product ID**.",
         "data": {
           "bank_code": "Bank Code / BLZ (8 digits, e.g. 50010517 for ING)",
           "login": "Online Banking Login / Username (or Legitimations-ID)",

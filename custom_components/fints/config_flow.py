@@ -62,7 +62,7 @@ from .const import (
     MIN_SCAN_INTERVAL,
 )
 from .enable_banking_flow import EnableBankingFlowMixin
-from .fints_banks import FINTS_BANK_PRESETS, FINTS_PRESET_MAP
+from .fints_banks import FINTS_PRESET_MAP, async_get_fints_bank_map
 from .hub_coordinator import (
     CONF_INCLUDED_FINTS_ENTRIES,
     ECB_DE_HICP_URL,
@@ -122,17 +122,15 @@ class FinTSConfigFlow(EnableBankingFlowMixin, config_entries.ConfigFlow, domain=
     async def async_step_fints_bank_select(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
-        """Let the user pick a FinTS bank preset to pre-fill BLZ & server URL."""
+        """Let the user pick a FinTS bank from live AqBanking + curated presets."""
+        bank_map = await async_get_fints_bank_map(self.hass)
         if user_input is not None:
-            preset = FINTS_PRESET_MAP.get(
-                str(user_input.get("fints_bank_preset", "manual"))
-            )
+            key = str(user_input.get("fints_bank_preset", "manual"))
+            preset = bank_map.get(key) or FINTS_PRESET_MAP.get(key)
             self._fints_preset_blz = preset.bank_code if preset else ""
             self._fints_preset_server = preset.server if preset else ""
             return await self.async_step_fints_setup()
-        opts = [
-            SelectOptionDict(value=p.key, label=p.label) for p in FINTS_BANK_PRESETS
-        ]
+        opts = [SelectOptionDict(value=p.key, label=p.label) for p in bank_map.values()]
         schema = vol.Schema(
             {
                 vol.Required("fints_bank_preset", default="ing"): SelectSelector(
